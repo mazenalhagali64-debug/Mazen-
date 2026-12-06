@@ -1,0 +1,63 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HTML_FILE: warsha-pro-partners.html   # اسم ملف التطبيق بجذر المستودع
+      APP_ID: com.warsha.pro
+      APP_NAME: Warsha Pro
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepare web folder
+        run: |
+          mkdir -p www
+          if [ -f "$HTML_FILE" ]; then
+            cp "$HTML_FILE" www/index.html
+          else
+            f=$(ls *.html | head -n 1)
+            echo "Using $f"
+            cp "$f" www/index.html
+          fi
+
+      - name: Create Capacitor project
+        run: |
+          npm init -y
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "$APP_NAME" "$APP_ID" --web-dir=www
+          npx cap add android
+          npx cap sync android
+
+      - name: Android permissions and app name
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' "$M"
+          sed -i 's#<string name="app_name">.*</string>#<string name="app_name">ورشة برو</string>#' android/app/src/main/res/values/strings.xml
+          sed -i 's#<string name="title_activity_main">.*</string>#<string name="title_activity_main">ورشة برو</string>#' android/app/src/main/res/values/strings.xml
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: warsha-pro-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
