@@ -58,6 +58,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Other legacy projects in this repository include a trailing-dot
+          # filename that Windows cannot check out. This job only needs the
+          # isolated PHOENIX blueprint folder.
+          sparse-checkout: |
+            PHOENIX/blueprints/flutter_universal
+          sparse-checkout-cone-mode: true
 
       - name: Install Linux desktop dependencies
         if: matrix.target == 'linux'
