@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
                 var editorName by remember { mutableStateOf("") }
                 var editorContent by remember { mutableStateOf("") }
                 var status by remember { mutableStateOf("جاهز للعمل") }
+                var websiteUrl by remember { mutableStateOf("https://") }
+                var websiteAppName by remember { mutableStateOf("") }
 
                 fun refreshFiles(folder: DocumentFile? = currentFolder) {
                     files = folder?.listFiles()
@@ -122,7 +124,7 @@ class MainActivity : ComponentActivity() {
                     },
                     bottomBar = {
                         NavigationBar {
-                            listOf("الرئيسية", "المشاريع", "الملفات", "المحرر").forEach { item ->
+                            listOf("الرئيسية", "المشاريع", "الملفات", "المحرر", "تحويل رابط").forEach { item ->
                                 NavigationBarItem(
                                     selected = screen == item,
                                     onClick = { screen = item },
@@ -301,6 +303,199 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                            }
+                            "تحويل رابط" -> {
+                                Text("تحويل موقع إلى مشروع تطبيق", style = MaterialTheme.typography.headlineSmall)
+                                Text("أدخل رابط موقع تملكه أو لديك إذن بتغليفه. سينشئ PHOENIX مشروع Flutter قابلاً للتعديل، ثم يمكنك طلب بناء المنصات من GitHub Actions.")
+                                OutlinedTextField(
+                                    value = websiteUrl,
+                                    onValueChange = { websiteUrl = it.trim() },
+                                    label = { Text("رابط الموقع HTTPS") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = websiteAppName,
+                                    onValueChange = { websiteAppName = it },
+                                    label = { Text("اسم التطبيق") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        val parsed = runCatching { Uri.parse(websiteUrl.trim()) }.getOrNull()
+                                        val host = parsed?.host
+                                        val valid = parsed?.scheme == "https" &&
+                                            !host.isNullOrBlank() &&
+                                            parsed.userInfo == null &&
+                                            !host.equals("localhost", true) &&
+                                            !host.endsWith(".local", true)
+                                        val safeName = websiteAppName.trim()
+                                            .replace(Regex("[^A-Za-z0-9 _-]"), "")
+                                            .replace(Regex("\\s+"), " ")
+                                            .take(40)
+                                        val root = currentFolder
+                                        if (!valid) {
+                                            status = "أدخل رابط HTTPS صالحاً بدون بيانات دخول"
+                                        } else if (safeName.isBlank()) {
+                                            status = "اكتب اسم التطبيق"
+                                        } else if (root == null) {
+                                            status = "اربط مجلد عمل أولاً من أعلى الشاشة"
+                                        } else {
+                                            try {
+                                                val folderName = safeName.lowercase()
+                                                    .replace(Regex("[^a-z0-9]+"), "_")
+                                                    .trim('_')
+                                                    .ifBlank { "website_app" }
+                                                val project = root.createDirectory(folderName)
+                                                    ?: throw IllegalStateException("يوجد مجلد بنفس الاسم أو تعذر إنشاؤه")
+                                                val config = """{
+  "schemaVersion": 1,
+  "kind": "phoenix-url-app",
+  "sourceUrl": "${websiteUrl.trim()}",
+  "appName": "$safeName",
+  "strategy": "webview-mobile-browser-desktop",
+  "targets": ["android", "ios", "windows", "macos", "linux", "web"],
+  "notes": "Mobile targets use an embedded WebView. Desktop and web targets open the site externally in this starter."
+}"""
+                                                val readme = """# $safeName
+
+Generated by PHOENIX URL-to-App Factory.
+
+Source website: ${websiteUrl.trim()}
+
+This is a Flutter starter wrapper, not a reconstruction of the website's private source code or backend.
+
+- Android/iOS: embedded WebView.
+- Windows/macOS/Linux/Web: opens the website using the system/browser URL handler in this starter.
+- Offline use is not guaranteed.
+- Review permissions, privacy policy, navigation, cookies and store requirements before release.
+- Build each target on its supported host. iOS/macOS require macOS and Xcode.
+
+Run `flutter pub get`, then use the platform build commands documented in PHOENIX.
+"""
+                                                val pubspec = """name: phoenix_url_app
+description: Website wrapper generated by PHOENIX.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  webview_flutter: ^4.10.0
+  url_launcher: ^6.3.1
+
+flutter:
+  uses-material-design: true
+"""
+                                                val dart = """import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+const String websiteUrl = '${websiteUrl.trim()}';
+
+void main() => runApp(const WebsiteWrapperApp());
+
+class WebsiteWrapperApp extends StatelessWidget {
+  const WebsiteWrapperApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: '$safeName',
+    theme: ThemeData(colorSchemeSeed: const Color(0xFF6750A4), useMaterial3: true),
+    home: const WebsitePage(),
+  );
+}
+
+class WebsitePage extends StatefulWidget {
+  const WebsitePage({super.key});
+
+  @override
+  State<WebsitePage> createState() => _WebsitePageState();
+}
+
+class _WebsitePageState extends State<WebsitePage> {
+  WebViewController? controller;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  Future<void> _prepare() async {
+    if (kIsWeb || defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux) {
+      final uri = Uri.parse(websiteUrl);
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        setState(() => error = 'Could not open website: $websiteUrl');
+      }
+      return;
+    }
+    try {
+      final web = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setNavigationDelegate(NavigationDelegate(
+          onWebResourceError: (e) => setState(() => error = e.description),
+        ))
+        ..loadRequest(Uri.parse(websiteUrl));
+      setState(() => controller = web);
+    } catch (e) {
+      setState(() => error = e.toString());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final web = controller;
+    return Scaffold(
+      appBar: AppBar(title: const Text('$safeName')),
+      body: error != null
+        ? Center(child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(error!, textAlign: TextAlign.center),
+          ))
+        : web == null
+          ? const Center(child: CircularProgressIndicator())
+          : WebViewWidget(controller: web),
+    );
+  }
+}
+"""
+                                                fun writeFile(name: String, mime: String, data: String) {
+                                                    val file = project.createFile(mime, name)
+                                                        ?: throw IllegalStateException("تعذر إنشاء $name")
+                                                    contentResolver.openOutputStream(file.uri, "wt")?.use {
+                                                        it.write(data.toByteArray(Charsets.UTF_8))
+                                                    } ?: throw IllegalStateException("تعذرت كتابة $name")
+                                                }
+                                                writeFile("url-project.json", "application/json", config)
+                                                writeFile("README.md", "text/markdown", readme)
+                                                writeFile("pubspec.yaml", "text/yaml", pubspec)
+                                                val lib = project.createDirectory("lib")
+                                                    ?: throw IllegalStateException("تعذر إنشاء مجلد lib")
+                                                val dartFile = lib.createFile("text/x-dart", "main.dart")
+                                                    ?: throw IllegalStateException("تعذر إنشاء main.dart")
+                                                contentResolver.openOutputStream(dartFile.uri, "wt")?.use {
+                                                    it.write(dart.toByteArray(Charsets.UTF_8))
+                                                } ?: throw IllegalStateException("تعذرت كتابة main.dart")
+                                                currentFolder = root
+                                                refreshFiles(root)
+                                                status = "تم إنشاء قالب Flutter للموقع. راجع README قبل البناء."
+                                                screen = "الملفات"
+                                            } catch (e: Exception) {
+                                                status = "فشل إنشاء المشروع: ${e.message}"
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("إنشاء مشروع من الرابط") }
+                                Text("تنبيه: لا يستخرج الرابط الكود الأصلي للموقع. هذا قالب تغليف يحتاج مراجعة واختباراً، ونسخة سطح المكتب والويب تفتح الموقع بالمتصفح في هذا الإصدار.", style = MaterialTheme.typography.bodySmall)
                             }
                             "المحرر" -> {
                                 Text(if (editorName.isBlank()) "محرر النصوص" else editorName, style = MaterialTheme.typography.headlineSmall)
