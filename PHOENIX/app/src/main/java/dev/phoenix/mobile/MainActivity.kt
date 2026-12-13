@@ -6,11 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
@@ -30,7 +28,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 var projects by remember {
-                    mutableStateOf(prefs.getStringSet("projects", emptySet())?.toList()?.sorted() ?: emptyList())
+                    mutableStateOf<List<String>>(
+                        prefs.getStringSet("projects", emptySet<String>())?.toList()?.sorted() ?: emptyList<String>()
+                    )
                 }
                 var projectName by remember { mutableStateOf("") }
                 var screen by remember { mutableStateOf("الرئيسية") }
@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
                             title = {
                                 Column {
                                     Text("PHOENIX", style = MaterialTheme.typography.titleLarge)
-                                    Text("Mobile Studio • 0.3.0", style = MaterialTheme.typography.labelSmall)
+                                    Text("Mobile Studio • 0.3.1", style = MaterialTheme.typography.labelSmall)
                                 }
                             },
                             actions = {
@@ -192,14 +192,14 @@ class MainActivity : ComponentActivity() {
                                 ) { Text("إنشاء مشروع") }
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(projects, key = { it }) { project ->
-                                        ElevatedCard(Modifier.fillMaxWidth()) {
+                                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                                             Row(
                                                 Modifier.fillMaxWidth().padding(14.dp),
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Text(project, modifier = Modifier.weight(1f))
                                                 TextButton(onClick = {
-                                                    projects = projects - project
+                                                    projects = projects.filterNot { it == project }
                                                     prefs.edit().putStringSet("projects", projects.toSet()).apply()
                                                     status = "تم حذف سجل المشروع"
                                                 }) { Text("حذف") }
