@@ -12,9 +12,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: phoenix-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,6 +29,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -32,11 +38,21 @@ jobs:
 
       - name: Build debug APK
         working-directory: PHOENIX
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Upload APK
+      - name: Verify APK and create checksum
+        run: |
+          APK="PHOENIX/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          sha256sum "$APK" | tee PHOENIX/app-debug.apk.sha256
+          ls -lh "$APK"
+
+      - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
           name: phoenix-debug-apk
-          path: PHOENIX/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            PHOENIX/app/build/outputs/apk/debug/app-debug.apk
+            PHOENIX/app-debug.apk.sha256
           if-no-files-found: error
+          retention-days: 14
