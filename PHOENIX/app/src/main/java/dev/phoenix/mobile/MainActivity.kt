@@ -150,19 +150,19 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Text("الأدوات", style = MaterialTheme.typography.titleMedium)
-                                ElevatedCard(Modifier.fillMaxWidth(), onClick = { screen = "المشاريع" }) {
+                                ElevatedCard(onClick = { screen = "المشاريع" }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
                                         Text("إدارة المشاريع", style = MaterialTheme.typography.titleMedium)
                                         Text("إنشاء قائمة مشاريع محلية وحفظها على الجهاز.")
                                     }
                                 }
-                                ElevatedCard(Modifier.fillMaxWidth(), onClick = { screen = "الملفات" }) {
+                                ElevatedCard(onClick = { screen = "الملفات" }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
                                         Text("مستكشف الملفات", style = MaterialTheme.typography.titleMedium)
                                         Text("تصفح مجلد العمل وإنشاء ملفات ومجلدات.")
                                     }
                                 }
-                                ElevatedCard(Modifier.fillMaxWidth(), onClick = { screen = "المحرر" }) {
+                                ElevatedCard(onClick = { screen = "المحرر" }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
                                         Text("محرر المصدر", style = MaterialTheme.typography.titleMedium)
                                         Text("فتح الملفات النصية وتعديلها وحفظها.")
