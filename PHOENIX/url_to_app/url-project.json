@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "kind": "phoenix-url-app",
+  "sourceUrl": "https://example.com",
+  "app": {
+    "name": "My Website App",
+    "applicationId": "com.example.mywebsiteapp",
+    "description": "A packaged website application",
+    "themeColor": "#6750A4",
+    "backgroundColor": "#FFFFFF",
+    "icon": null
+  },
+  "strategy": "webview",
+  "targets": ["android", "ios", "windows", "macos", "linux", "web"],
+  "features": {
+    "offlineCache": false,
+    "externalLinksInBrowser": true,
+    "nativeShare": false,
+    "pushNotifications": false,
+    "deepLinks": false
+  },
+  "security": {
+    "httpsOnly": true,
+    "userConfirmedRights": false,
+    "allowCookies": false
+  }
+}
