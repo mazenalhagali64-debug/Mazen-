@@ -1,44 +1,52 @@
-# PHOENIX Mobile Studio
+# PHOENIX — Universal App Factory
 
-مشروع Android مستقل داخل المستودع `Mazen-`. كل ملفات التطبيق ضمن مجلد `PHOENIX/` فقط، ولا يحتاج أي تعديل على المشاريع الأخرى.
+PHOENIX is being developed as a multi-platform app factory, controlled from an Android-first workspace. Its goal is to help beginners and developers create, edit, inspect, test, build and export real software projects.
 
-## الإصدار 0.3.1 — مصدر قيد التحقق
+## Target platforms
 
-### الموجود في المصدر
-- واجهة Android أصلية باستخدام Kotlin وJetpack Compose Material 3.
-- لوحة رئيسية وتنقل بين الرئيسية والمشاريع والملفات والمحرر.
-- إنشاء وحذف سجلات المشاريع وحفظها محلياً.
-- اختيار مجلد عمل باستخدام Android Storage Access Framework مع حفظ صلاحية الوصول.
-- تصفح المجلدات الفرعية والعودة للمجلد السابق.
-- إنشاء مجلدات وملفات نصية ضمن مجلد العمل.
-- فتح ملفات نصية وتعديلها وحفظها.
-- حماية أولية من فتح الملفات النصية التي يزيد حجمها عن 1MB.
-- يدعم المحرر امتدادات نصية شائعة مثل kt وjava وxml وjson وmd وhtml وcss وjs وkts.
+- Android: APK / AAB
+- iPhone and iPad: iOS / iPadOS IPA
+- Windows: EXE application bundle / MSIX packaging
+- macOS: APP / DMG packaging
+- Linux: Linux bundle / AppImage / DEB / RPM packaging
+- Web: static web build / PWA
 
-## الحدود الحالية
-- لا يوجد تلوين صياغة أو إكمال تلقائي أو إدارة تبويبات.
-- لا يوجد بناء APK/AAB محلي من داخل التطبيق.
-- لا يوجد بعد تفكيك DEX أو تحويل Binary AndroidManifest إلى نص.
-- لا يوجد تعديل/إعادة بناء/توقيع APK.
-- لا نصف المصدر بأنه تطبيق قابل للتثبيت قبل نجاح بناء GitHub Actions والتحقق من ملف APK الناتج.
+The first shared application blueprint is Flutter, whose single source project can target all six platform families. Platform-specific plugins and native integrations still need compatibility checks.
 
-## بناء APK عبر GitHub Actions
-1. افتح تبويب Actions واختر **PHOENIX Android Build**.
-2. اضغط **Run workflow** وحدد الفرع `phoenix/bootstrap-v0.1`.
-3. عند نجاح المهمة، نزّل artifact باسم `phoenix-debug-apk`.
-4. يحتوي الـartifact على `app-debug.apk` وملف `app-debug.apk.sha256` للتحقق من سلامة الملف.
+See [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md) and [platforms.json](platforms.json) for the target matrix and actual build-host requirements.
 
-الـworkflow يبني نسخة Debug، ويتحقق من وجود APK غير فارغ، وينشئ SHA-256 checksum. يحتفظ GitHub بالـartifact لمدة 14 يوماً.
+## Universal starter blueprint
 
-## التقنية
-- Kotlin 2.0.21
-- Android Gradle Plugin 8.7.3
-- Gradle 8.9
-- JDK 17
-- Jetpack Compose Material 3
-- minSdk 26 / compileSdk 35 / targetSdk 35
+A minimal Flutter project template is available at [blueprints/flutter_universal](blueprints/flutter_universal). It includes an editable Material 3 starter screen, project manifest and build instructions. It is source code, not a prebuilt installer.
 
-## مبادئ المشروع
-- عدم تعديل أو حذف المشاريع الموجودة خارج `PHOENIX/` وملف workflow الخاص به.
-- كود المصدر ليس ملف APK قابلاً للتثبيت.
-- البناء والاختبار غير مؤكدين إلى أن تظهر نتيجة CI ناجحة ويتم التحقق من الـartifact فعلياً.
+Important build constraints:
+- Android builds require Flutter and the Android SDK.
+- iOS/iPadOS and macOS builds require macOS and Xcode; distribution signing requires Apple credentials.
+- Windows builds require Windows and Visual Studio C++ build tools.
+- Linux builds require Linux toolchains and libraries.
+- AppImage, DEB, RPM, MSIX and DMG packaging may require additional packaging steps.
+
+The Android phone app can manage and edit source projects and can trigger remote builds. It cannot replace Apple's macOS/Xcode toolchain or every desktop platform SDK.
+
+## Android PHOENIX control app — source status
+
+The native Android app currently contains:
+- Kotlin + Jetpack Compose Material 3 interface.
+- Home, projects, file workspace and text editor areas.
+- Local project records.
+- Android Storage Access Framework folder access.
+- Folder navigation, file/folder creation, text-file editing and saving.
+
+The existing Android APK inspection work is still limited to metadata and ZIP-level inspection. Full binary manifest decoding, DEX decompilation, APK modification, rebuild and signing are not complete.
+
+## Build verification policy
+
+A target is marked **built** only after its CI job succeeds and the expected non-empty artifact is verified. Source files and build instructions are not proof of a successful build. The current Flutter starter has not yet been compiled or tested by CI.
+
+## Android app build
+
+The Android control app has a GitHub Actions workflow at `.github/workflows/phoenix-android.yml`. Open Actions, select **PHOENIX Android Build**, run it on `phoenix/bootstrap-v0.1`, then download the artifact only if the workflow succeeds.
+
+## Project isolation
+
+All PHOENIX app files and blueprints are kept inside `PHOENIX/`. The only repository-level workflow intended for this project is `.github/workflows/phoenix-android.yml`. Existing projects elsewhere in the repository must remain untouched.
