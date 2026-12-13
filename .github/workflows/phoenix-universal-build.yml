@@ -95,6 +95,10 @@ jobs:
         if: matrix.enable != ''
         run: ${{ matrix.enable }}
 
+      - name: Generate native Flutter platform scaffolding
+        working-directory: PHOENIX/blueprints/flutter_universal
+        run: flutter create --platforms=android,ios,windows,macos,linux,web --org dev.phoenix --project-name phoenix_universal .
+
       - name: Install Linux desktop dependencies
         if: matrix.target == 'linux'
         run: |
