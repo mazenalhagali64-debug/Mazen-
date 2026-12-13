@@ -13,8 +13,23 @@ permissions:
   contents: read
 
 jobs:
+  prepare-source:
+    name: Prepare isolated PHOENIX source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository on Linux
+        uses: actions/checkout@v4
+      - name: Upload only the Flutter blueprint
+        uses: actions/upload-artifact@v4
+        with:
+          name: phoenix-flutter-source
+          path: PHOENIX/blueprints/flutter_universal/
+          if-no-files-found: error
+          retention-days: 1
+
   build:
     name: Build ${{ matrix.name }}
+    needs: prepare-source
     strategy:
       fail-fast: false
       matrix:
@@ -22,55 +37,49 @@ jobs:
           - name: Android APK
             os: ubuntu-latest
             target: apk
+            enable: ''
             command: flutter build apk --release
             artifact_path: PHOENIX/blueprints/flutter_universal/build/app/outputs/flutter-apk/app-release.apk
           - name: iOS unsigned app
             os: macos-latest
             target: ios
+            enable: ''
             command: flutter build ios --release --no-codesign
             artifact_path: PHOENIX/blueprints/flutter_universal/build/ios/iphoneos/Runner.app
           - name: Windows bundle
             os: windows-latest
             target: windows
+            enable: flutter config --enable-windows-desktop
             command: flutter build windows --release
             artifact_path: PHOENIX/blueprints/flutter_universal/build/windows/x64/runner/Release
           - name: macOS app
             os: macos-latest
             target: macos
+            enable: flutter config --enable-macos-desktop
             command: flutter build macos --release
             artifact_path: PHOENIX/blueprints/flutter_universal/build/macos/Build/Products/Release
           - name: Linux bundle
             os: ubuntu-latest
             target: linux
+            enable: flutter config --enable-linux-desktop
             command: flutter build linux --release
             artifact_path: PHOENIX/blueprints/flutter_universal/build/linux/x64/release/bundle
           - name: Web
             os: ubuntu-latest
             target: web
+            enable: ''
             command: flutter build web --release
             artifact_path: PHOENIX/blueprints/flutter_universal/build/web
 
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: PHOENIX/blueprints/flutter_universal
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      # Windows cannot check out this legacy repository because a file outside
+      # PHOENIX has a trailing dot. Download the isolated source artifact instead.
+      - name: Download isolated Flutter source
+        uses: actions/download-artifact@v4
         with:
-          # Other legacy projects in this repository include a trailing-dot
-          # filename that Windows cannot check out. This job only needs the
-          # isolated PHOENIX blueprint folder.
-          sparse-checkout: |
-            PHOENIX/blueprints/flutter_universal
-          sparse-checkout-cone-mode: true
-
-      - name: Install Linux desktop dependencies
-        if: matrix.target == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+          name: phoenix-flutter-source
+          path: PHOENIX/blueprints/flutter_universal
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -78,13 +87,26 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Enable desktop target
+        if: matrix.enable != ''
+        run: ${{ matrix.enable }}
+
+      - name: Install Linux desktop dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+
       - name: Resolve packages
+        working-directory: PHOENIX/blueprints/flutter_universal
         run: flutter pub get
 
       - name: Analyze source
+        working-directory: PHOENIX/blueprints/flutter_universal
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Build target
+        working-directory: PHOENIX/blueprints/flutter_universal
         run: ${{ matrix.command }}
 
       - name: Upload build artifact
