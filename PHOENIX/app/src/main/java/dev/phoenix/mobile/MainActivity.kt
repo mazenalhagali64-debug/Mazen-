@@ -49,15 +49,15 @@ class MainActivity : ComponentActivity() {
                 var editorContent by remember { mutableStateOf("") }
                 var status by remember { mutableStateOf("جاهز للعمل") }
 
-                fun refreshFiles() {
-                    files = currentFolder?.listFiles()
+                fun refreshFiles(folder: DocumentFile? = currentFolder) {
+                    files = folder?.listFiles()
                         ?.sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { it.name?.lowercase() ?: "" }))
                         ?: emptyList()
                 }
 
                 LaunchedEffect(workspaceRoot) {
                     currentFolder = workspaceRoot
-                    refreshFiles()
+                    refreshFiles(workspaceRoot)
                 }
 
                 val folderPicker = rememberLauncherForActivityResult(
@@ -218,8 +218,9 @@ class MainActivity : ComponentActivity() {
                                         OutlinedButton(
                                             onClick = {
                                                 if (currentFolder?.uri != workspaceRoot?.uri) {
-                                                    currentFolder = currentFolder?.parentFile ?: workspaceRoot
-                                                    refreshFiles()
+                                                    val parent = currentFolder?.parentFile ?: workspaceRoot
+                                                    currentFolder = parent
+                                                    refreshFiles(parent)
                                                 }
                                             },
                                             enabled = currentFolder?.uri != workspaceRoot?.uri
@@ -290,7 +291,7 @@ class MainActivity : ComponentActivity() {
                                             if (file.isDirectory) {
                                                 TextButton(onClick = {
                                                     currentFolder = file
-                                                    refreshFiles()
+                                                    refreshFiles(file)
                                                 }) { Text("فتح المجلد: ${file.name}") }
                                             } else {
                                                 TextButton(onClick = { openTextFile(file) }) {
