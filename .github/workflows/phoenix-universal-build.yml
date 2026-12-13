@@ -97,7 +97,7 @@ jobs:
 
       - name: Generate native Flutter platform scaffolding
         working-directory: PHOENIX/blueprints/flutter_universal
-        run: flutter create --platforms=android,ios,windows,macos,linux,web --org dev.phoenix --project-name phoenix_universal .
+        run: flutter create --platforms=android,ios,windows,macos,linux,web --org dev.phoenix --project-name phoenix_universal_app .
 
       - name: Install Linux desktop dependencies
         if: matrix.target == 'linux'
