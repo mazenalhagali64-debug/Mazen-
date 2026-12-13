@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "product": "PHOENIX",
+  "primaryBlueprint": "flutter_universal",
+  "targets": [
+    {
+      "id": "android",
+      "label": "Android",
+      "outputs": ["apk", "aab"],
+      "buildHosts": ["linux", "windows", "macos"],
+      "toolchain": ["flutter", "android-sdk", "jdk"],
+      "signing": "optional-for-debug; required-for-store-release"
+    },
+    {
+      "id": "ios",
+      "label": "iPhone and iPad",
+      "outputs": ["ipa", "xcarchive"],
+      "buildHosts": ["macos"],
+      "toolchain": ["flutter", "xcode"],
+      "signing": "apple-development-or-distribution-credentials-required"
+    },
+    {
+      "id": "windows",
+      "label": "Windows",
+      "outputs": ["exe-bundle", "msix-package"],
+      "buildHosts": ["windows"],
+      "toolchain": ["flutter", "visual-studio-cpp-build-tools"],
+      "signing": "optional-for-local; recommended-for-distribution"
+    },
+    {
+      "id": "macos",
+      "label": "macOS",
+      "outputs": ["app", "dmg-package"],
+      "buildHosts": ["macos"],
+      "toolchain": ["flutter", "xcode"],
+      "signing": "required-for-notarized-distribution"
+    },
+    {
+      "id": "linux",
+      "label": "Linux",
+      "outputs": ["linux-bundle", "appimage", "deb", "rpm"],
+      "buildHosts": ["linux"],
+      "toolchain": ["flutter", "clang", "cmake", "ninja"],
+      "signing": "optional"
+    },
+    {
+      "id": "web",
+      "label": "Web and PWA",
+      "outputs": ["static-web-build", "pwa"],
+      "buildHosts": ["linux", "windows", "macos"],
+      "toolchain": ["flutter"],
+      "signing": "not-applicable"
+    }
+  ]
+}
