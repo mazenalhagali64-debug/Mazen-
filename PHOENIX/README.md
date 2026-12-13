@@ -50,3 +50,10 @@ The Android control app has a GitHub Actions workflow at `.github/workflows/phoe
 ## Project isolation
 
 All PHOENIX app files and blueprints are kept inside `PHOENIX/`. The only repository-level workflow intended for this project is `.github/workflows/phoenix-android.yml`. Existing projects elsewhere in the repository must remain untouched.
+
+
+## URL-to-App Factory (new module)
+
+The `url_to_app/` folder defines the URL-to-app packaging workflow, sample project configuration and wrapper requirements. It distinguishes PWA packaging, WebView wrapping, Flutter shells and native rebuild briefs. A URL wrapper loads a site; it does not recover the site's private source code or backend.
+
+Before this can be advertised as a working feature, PHOENIX still needs a URL inspection service, safe URL validation/redirect handling, an Android UI flow, generated wrapper source, preview/testing and verified per-platform build artifacts. See [URL-to-App documentation](url_to_app/README.md).
