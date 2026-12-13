@@ -334,6 +334,10 @@ class MainActivity : ComponentActivity() {
                                             .replace(Regex("[^A-Za-z0-9 _-]"), "")
                                             .replace(Regex("\\s+"), " ")
                                             .take(40)
+                                        val encodedUrl = android.util.Base64.encodeToString(
+                                            websiteUrl.trim().toByteArray(Charsets.UTF_8),
+                                            android.util.Base64.NO_WRAP
+                                        )
                                         val root = currentFolder
                                         if (!valid) {
                                             status = "أدخل رابط HTTPS صالحاً بدون بيانات دخول"
@@ -391,12 +395,13 @@ dependencies:
 flutter:
   uses-material-design: true
 """
-                                                val dart = """import 'package:flutter/foundation.dart';
+                                                val dart = """import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-const String websiteUrl = '${websiteUrl.trim()}';
+final String websiteUrl = utf8.decode(base64Decode('$encodedUrl'));
 
 void main() => runApp(const WebsiteWrapperApp());
 
