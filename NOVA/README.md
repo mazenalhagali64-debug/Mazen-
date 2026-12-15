@@ -16,10 +16,11 @@ NOVA does not claim to run Claude-class models on a mid-range phone. The first m
 - `docs/ARCHITECTURE.md` — system design and constraints.
 - `language/NOVA-LANGUAGE.md` — proposed declarative workload language.
 - `crates/nova-scheduler/` — first Rust scheduling prototype.
+- `crates/nova-kernels/` — portable CPU reference kernels for F32 matrix multiplication and INT8 dot products, with unit tests and a microbenchmark example.
 - `benchmarks/README.md` — reproducible measurement plan.
 
 ## Current status
-Early prototype. Includes a Rust workspace, a cost-based backend planner, runtime planning interfaces, inference metric helpers, a draft workload-language specification, and GitHub Actions CI. No tensor execution backend, Android hardware adapter, GPU/NPU delegate, or performance claim is implemented yet.
+Early prototype. Includes tested portable CPU reference tensor kernels, a cost-based backend planner, runtime planning interfaces, inference metric helpers, a draft workload-language specification, a microbenchmark example, and GitHub Actions CI. The kernels are correctness baselines, not optimized SIMD/GPU implementations. No Android hardware adapter, GPU/NPU delegate, model loader, tokenizer, or end-to-end inference runtime is implemented yet.
 
 ## Development principles
 1. Establish a reproducible baseline before optimizing.
