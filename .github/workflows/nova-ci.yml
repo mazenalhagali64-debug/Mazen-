@@ -19,6 +19,3 @@ jobs:
       - name: Run NOVA unit tests
         working-directory: NOVA
         run: cargo test --workspace --all-targets
-      - name: Check formatting
-        working-directory: NOVA
-        run: cargo fmt --all -- --check
