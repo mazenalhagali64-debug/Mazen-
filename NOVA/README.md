@@ -19,7 +19,7 @@ NOVA does not claim to run Claude-class models on a mid-range phone. The first m
 - `benchmarks/README.md` — reproducible measurement plan.
 
 ## Current status
-Early prototype. No model backend, Android integration, GPU/NPU delegate, or performance claim is implemented yet.
+Early prototype. Includes a Rust workspace, a cost-based backend planner, runtime planning interfaces, inference metric helpers, a draft workload-language specification, and GitHub Actions CI. No tensor execution backend, Android hardware adapter, GPU/NPU delegate, or performance claim is implemented yet.
 
 ## Development principles
 1. Establish a reproducible baseline before optimizing.
