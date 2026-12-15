@@ -130,6 +130,30 @@ impl MemoryBudget {
     pub fn available(&self) -> u64 { self.limit - self.used }
     pub fn active_reservations(&self) -> usize { self.active.len() }
 
+    /// Reserves the exact metadata size of a validated tensor descriptor.
+    pub fn reserve_tensor(&mut self, tensor: &TensorDescriptor) -> Result<Reservation, MemoryError> {
+        self.reserve(tensor.bytes())
+    }
+
+    /// Computes and reserves the combined key/value cache budget.
+    pub fn reserve_kv_cache(
+        &mut self,
+        layers: u64,
+        context_tokens: u64,
+        kv_heads: u64,
+        head_dim: u64,
+        bytes_per_element: u64,
+    ) -> Result<Reservation, MemoryError> {
+        let bytes = kv_cache_bytes(
+            layers,
+            context_tokens,
+            kv_heads,
+            head_dim,
+            bytes_per_element,
+        )?;
+        self.reserve(bytes)
+    }
+
     pub fn reserve(&mut self, bytes: u64) -> Result<Reservation, MemoryError> {
         let available = self.available();
         if bytes > available {
@@ -199,6 +223,31 @@ mod tests {
         assert_eq!(budget.used(), 60);
         assert_eq!(budget.available(), 40);
         budget.release(reservation).unwrap();
+        assert_eq!(budget.used(), 0);
+        assert_eq!(budget.active_reservations(), 0);
+    }
+
+    #[test]
+    fn budget_can_reserve_tensor_descriptor_directly() {
+        let tensor = TensorDescriptor::new(&[1024, 1024], DType::F16).unwrap();
+        let mut budget = MemoryBudget::new(4 * 1024 * 1024);
+        let reservation = budget.reserve_tensor(&tensor).unwrap();
+        assert_eq!(reservation.bytes(), 2 * 1024 * 1024);
+        assert_eq!(budget.used(), 2 * 1024 * 1024);
+    }
+
+    #[test]
+    fn kv_cache_reservation_uses_checked_estimate() {
+        let mut budget = MemoryBudget::new(1024);
+        let reservation = budget.reserve_kv_cache(1, 8, 2, 8, 2).unwrap();
+        assert_eq!(reservation.bytes(), 512);
+        assert_eq!(budget.used(), 512);
+    }
+
+    #[test]
+    fn failed_kv_reservation_does_not_change_budget() {
+        let mut budget = MemoryBudget::new(100);
+        assert!(budget.reserve_kv_cache(1, 100, 2, 8, 2).is_err());
         assert_eq!(budget.used(), 0);
         assert_eq!(budget.active_reservations(), 0);
     }
