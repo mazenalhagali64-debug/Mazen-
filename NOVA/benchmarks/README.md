@@ -1,0 +1,20 @@
+# NOVA Benchmark Plan
+
+No speedup is claimed until these tests run on physical devices.
+
+## Required measurements
+- Time to first token (TTFT), p50 and p95.
+- Generation throughput (tokens/second), p50 and p95.
+- Peak resident memory and KV-cache size.
+- Battery/energy estimate where a trustworthy measurement is available.
+- Device temperature and sustained performance after repeated runs.
+- Output correctness and quality against the same model/runtime baseline.
+
+## Fair comparison
+Keep model weights, tokenizer, prompt, context length, output length, quantization and warm/cold cache state identical. Report runtime and backend versions. Repeat enough runs to account for noise and thermal throttling.
+
+## Device matrix
+Start with the user's Redmi 15C, then add at least one device with a documented NPU and one different GPU vendor. Record exact SoC, RAM, Android version and available backend delegates.
+
+## First milestone
+Benchmark a small, locally stored model through one established inference runtime. Then compare baseline CPU execution with each supported accelerator. Only after that should NOVA's scheduler be evaluated.
