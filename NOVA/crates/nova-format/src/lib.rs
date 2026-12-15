@@ -267,8 +267,34 @@ fn read_descriptor_exact<R: Read + Seek>(
     } else { GgufHeaderError::Io(e) })
 }
 
+
+fn ggml_storage_size(ty: u32, dimensions: &[u64]) -> Result<u64, GgufHeaderError> {
+    let (block_elements, block_bytes) = match ty {
+        0 => (1u64, 4u64),  // F32
+        1 => (1, 2),        // F16
+        2 => (32, 18),      // Q4_0: fp16 scale + 16 packed bytes
+        3 => (32, 20),      // Q4_1: two fp16 values + 16 packed bytes
+        6 => (32, 22),      // Q5_0: fp16 scale + 4 high bits + 16 packed bytes
+        7 => (32, 24),      // Q5_1: two fp16 values + 4 high bits + 16 packed bytes
+        8 => (32, 34),      // Q8_0: fp16 scale + 32 signed bytes
+        other => return Err(GgufHeaderError::UnsupportedTensorType(other)),
+    };
+    let first = *dimensions.first().ok_or(GgufHeaderError::InvalidTensorDimensions(0))?;
+    if first % block_elements != 0 {
+        return Err(GgufHeaderError::InvalidTensorDimensions(dimensions.len() as u32));
+    }
+    let blocks_in_first = first / block_elements;
+    let mut rows = 1u64;
+    for &dimension in dimensions.iter().skip(1) {
+        rows = rows.checked_mul(dimension).ok_or(GgufHeaderError::OffsetOverflow)?;
+    }
+    rows.checked_mul(blocks_in_first)
+        .and_then(|v| v.checked_mul(block_bytes))
+        .ok_or(GgufHeaderError::OffsetOverflow)
+}
+
 /// Reads descriptor metadata only. Weight bytes are never read or allocated.
-/// Storage sizing is deliberately limited to GGML F32 (type 0) and F16 (type 1).
+/// Supports exact storage sizing for F32/F16 and selected GGML block types.
 pub fn read_gguf_tensor_descriptors<R: Read + Seek>(
     reader: &mut R, header: &GgufHeader, metadata: &MetadataSummary,
 ) -> Result<TensorDescriptorSummary, GgufHeaderError> {
@@ -284,15 +310,14 @@ pub fn read_gguf_tensor_descriptors<R: Read + Seek>(
         let mut b4=[0u8;4]; read_descriptor_exact(reader,&mut b4,header.file_len,start)?;
         let n_dims=u32::from_le_bytes(b4);
         if n_dims==0 || n_dims>MAX_TENSOR_DIMS { return Err(GgufHeaderError::InvalidTensorDimensions(n_dims)); }
-        let mut dims=Vec::with_capacity(n_dims as usize); let mut elements=1u64;
+        let mut dims=Vec::with_capacity(n_dims as usize);
         for _ in 0..n_dims {
             let mut b8=[0u8;8]; read_descriptor_exact(reader,&mut b8,header.file_len,start)?; let d=u64::from_le_bytes(b8);
             if d==0 { return Err(GgufHeaderError::InvalidTensorDimensions(n_dims)); }
-            elements=elements.checked_mul(d).ok_or(GgufHeaderError::OffsetOverflow)?; dims.push(d);
+            dims.push(d);
         }
         let mut bt=[0u8;4]; read_descriptor_exact(reader,&mut bt,header.file_len,start)?; let ty=u32::from_le_bytes(bt);
-        let bpe=match ty { 0=>4u64, 1=>2u64, other=>return Err(GgufHeaderError::UnsupportedTensorType(other)) };
-        let byte_len=elements.checked_mul(bpe).ok_or(GgufHeaderError::OffsetOverflow)?;
+        let byte_len=ggml_storage_size(ty,&dims)?;
         let mut bo=[0u8;8]; read_descriptor_exact(reader,&mut bo,header.file_len,start)?; let offset=u64::from_le_bytes(bo);
         if offset % alignment as u64 != 0 { return Err(GgufHeaderError::MisalignedTensorOffset(offset)); }
         let consumed=reader.stream_position()?.checked_sub(start).ok_or(GgufHeaderError::OffsetOverflow)?;
@@ -452,7 +477,12 @@ mod tensor_descriptor_tests {
  #[test] fn rejects_duplicate_alignment() { let mut c=head(0,2); for _ in 0..2 {ps(c.get_mut(),b"general.alignment");c.get_mut().extend_from_slice(&4u32.to_le_bytes());c.get_mut().extend_from_slice(&32u32.to_le_bytes());} assert!(matches!(parse(&mut c),Err(GgufHeaderError::DuplicateAlignment))); }
  #[test] fn rejects_zero_dim() { let mut c=head(1,0); info(c.get_mut(),"x",&[0],0,0); assert!(matches!(parse(&mut c),Err(GgufHeaderError::InvalidTensorDimensions(1)))); }
  #[test] fn rejects_bad_rank() { let mut c=head(1,0); ps(c.get_mut(),b"x"); c.get_mut().extend_from_slice(&5u32.to_le_bytes()); assert!(matches!(parse(&mut c),Err(GgufHeaderError::InvalidTensorDimensions(5)))); }
- #[test] fn rejects_unsupported_type() { let mut c=head(1,0); info(c.get_mut(),"q",&[32],2,0); assert!(matches!(parse(&mut c),Err(GgufHeaderError::UnsupportedTensorType(2)))); }
+ #[test] fn parses_q4_0_block_size() { let mut c=head(1,0); info(c.get_mut(),"q",&[32],2,0); let n=(c.get_ref().len()+31)/32*32; c.get_mut().resize(n+18,0); assert_eq!(parse(&mut c).unwrap().tensors[0].byte_len,18); }
+ #[test] fn parses_q4_1_block_size() { let mut c=head(1,0); info(c.get_mut(),"q",&[32],3,0); let n=(c.get_ref().len()+31)/32*32; c.get_mut().resize(n+20,0); assert_eq!(parse(&mut c).unwrap().tensors[0].byte_len,20); }
+ #[test] fn parses_q5_0_and_q5_1_block_sizes() { for (ty,bytes) in [(6,22usize),(7,24usize)] { let mut c=head(1,0); info(c.get_mut(),"q",&[32],ty,0); let n=(c.get_ref().len()+31)/32*32; c.get_mut().resize(n+bytes,0); assert_eq!(parse(&mut c).unwrap().tensors[0].byte_len,bytes as u64); } }
+ #[test] fn parses_q8_0_block_size() { let mut c=head(1,0); info(c.get_mut(),"q",&[32],8,0); let n=(c.get_ref().len()+31)/32*32; c.get_mut().resize(n+34,0); assert_eq!(parse(&mut c).unwrap().tensors[0].byte_len,34); }
+ #[test] fn rejects_quantized_first_dimension_not_multiple_of_block() { let mut c=head(1,0); info(c.get_mut(),"q",&[31,2],2,0); assert!(matches!(parse(&mut c),Err(GgufHeaderError::InvalidTensorDimensions(2)))); }
+ #[test] fn rejects_unimplemented_quantized_type() { let mut c=head(1,0); info(c.get_mut(),"q",&[64],10,0); assert!(matches!(parse(&mut c),Err(GgufHeaderError::UnsupportedTensorType(10)))); }
  #[test] fn rejects_duplicate_names() { let mut c=head(2,0); info(c.get_mut(),"x",&[1],0,0); info(c.get_mut(),"x",&[1],0,32); assert!(matches!(parse(&mut c),Err(GgufHeaderError::DuplicateTensorName))); }
  #[test] fn rejects_unaligned_offset() { let mut c=head(1,0); info(c.get_mut(),"x",&[1],0,1); assert!(matches!(parse(&mut c),Err(GgufHeaderError::MisalignedTensorOffset(1)))); }
  #[test] fn rejects_data_beyond_eof() { let mut c=head(1,0); info(c.get_mut(),"x",&[100],0,0); let n=(c.get_ref().len()+31)/32*32; c.get_mut().resize(n+8,0); assert!(matches!(parse(&mut c),Err(GgufHeaderError::TensorDataOutOfBounds{..}))); }
