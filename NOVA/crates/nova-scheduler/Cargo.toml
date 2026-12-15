@@ -1,0 +1,9 @@
+[package]
+name = "nova-scheduler"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Experimental cost-based backend scheduler for NOVA"
+
+[lib]
+path = "src/lib.rs"
