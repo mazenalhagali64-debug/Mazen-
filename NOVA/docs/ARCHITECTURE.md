@@ -1,0 +1,61 @@
+# NOVA Runtime Architecture
+
+## 1. Execution pipeline
+
+`Model + tokenizer -> graph importer -> graph optimizer -> backend planner -> memory planner -> runtime scheduler -> CPU/GPU/NPU backend`
+
+The initial implementation should not write a model format or tensor compiler from scratch. It should first integrate a proven inference backend, then add NOVA scheduling and measurement around it.
+
+## 2. Device resources
+
+- **CPU:** control flow, unsupported operators, small tensor operations, tokenizer and orchestration.
+- **GPU:** supported tensor operators when a compatible Android graphics/compute backend is available.
+- **NPU/DSP:** supported operators only through the device vendor or a compatible delegate. Presence and access must be detected at runtime.
+- **RAM:** model weights, activations, KV cache and working buffers.
+- **Storage:** model files and optional quantized variants. Storage is not a substitute for RAM.
+- **Thermal/power signals:** guide throttling and backend selection; do not promise sustained peak performance.
+
+The ISP, display and touch controller are not general-purpose neural-network compute units. They may provide input or presentation services, not arbitrary model execution.
+
+## 3. Scheduling
+
+For each graph partition, enumerate compatible backends. Reject candidates that cannot execute the required operators, exceed memory limits, or violate thermal/power policy. Estimate cost using on-device measurements rather than fixed assumptions.
+
+A first cost model can be:
+
+`score = latency_ms + alpha * energy_cost + beta * memory_pressure + gamma * thermal_risk`
+
+The coefficients are configuration values. The scheduler must record its decision and measured outcome so estimates can be updated.
+
+## 4. Safe optimization order
+
+1. Establish baseline inference and correctness tests.
+2. Quantize supported models and compare quality.
+3. Reuse KV cache correctly.
+4. Optimize memory allocation and tensor layout.
+5. Enable existing CPU/GPU/NPU delegates where supported.
+6. Evaluate speculative decoding only when a suitable draft model exists and verification overhead is lower than the saved work.
+7. Add adaptive scheduling after collecting device measurements.
+
+## 5. Android integration
+
+The first target is an Android library/service, not a replacement operating system. Candidate integration layers include JNI/NDK for native Rust/C++ components and a proven inference runtime such as LiteRT, ExecuTorch or llama.cpp. Backend choice must follow compatibility tests for the target SoC and Android build.
+
+## 6. Correctness and safety
+
+- Compare optimized outputs with a known baseline using deterministic test prompts where possible.
+- Record model, tokenizer, quantization, runtime and backend versions.
+- Do not silently route private prompts or model data to a network service.
+- Treat downloaded models and plugins as untrusted inputs.
+- Keep a CPU fallback for unsupported accelerator operations.
+
+
+## 7. Memory planning prototype
+
+The `nova-memory` crate currently provides metadata-only primitives:
+
+- Checked tensor byte sizing from shape and element type.
+- Checked key/value cache sizing: `2 × layers × context_tokens × KV_heads × head_dim × bytes_per_element`.
+- A bounded reservation ledger that rejects overcommit and detects duplicate or unknown releases.
+
+This ledger accounts for planned memory; it does not allocate, own, or free tensor buffers. A future allocator must connect reservations to real buffer lifetimes and release them on every success, error, and cancellation path. KV-cache sizing must also account for the selected model's actual architecture, cache dtype, paging strategy, and runtime overhead before it can be treated as a device memory estimate.
