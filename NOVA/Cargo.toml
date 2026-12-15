@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/nova-scheduler", "crates/nova-kernels", "crates/nova-memory"]
+members = ["crates/nova-scheduler", "crates/nova-kernels", "crates/nova-memory", "crates/nova-model"]
 resolver = "2"
 
 [workspace.package]
