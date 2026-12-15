@@ -59,3 +59,8 @@ The `nova-memory` crate currently provides metadata-only primitives:
 - A bounded reservation ledger that rejects overcommit and detects duplicate or unknown releases.
 
 This ledger accounts for planned memory; it does not allocate, own, or free tensor buffers. A future allocator must connect reservations to real buffer lifetimes and release them on every success, error, and cancellation path. KV-cache sizing must also account for the selected model's actual architecture, cache dtype, paging strategy, and runtime overhead before it can be treated as a device memory estimate.
+
+
+### Reservation API
+
+Callers can reserve a validated tensor directly with `MemoryBudget::reserve_tensor`, or calculate and reserve a key/value cache in one checked operation with `MemoryBudget::reserve_kv_cache`. If sizing fails or the budget is insufficient, the ledger remains unchanged. These APIs still reserve accounting capacity only; they do not allocate physical memory.
