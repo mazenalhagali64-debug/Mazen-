@@ -1,0 +1,32 @@
+# NOVA — Mobile AI Inference Engine
+
+NOVA is an experimental, offline-first inference runtime focused on making local AI models run efficiently on Android devices.
+
+## Project goals
+- Measure and reduce time-to-first-token and token-generation latency.
+- Use CPU, GPU and NPU only through supported device backends.
+- Schedule operations according to measured latency, memory, power and thermal constraints.
+- Keep model data and inference local by default.
+- Preserve model correctness: optimizations must be checked against a baseline.
+
+## Important scope
+NOVA does not claim to run Claude-class models on a mid-range phone. The first milestone is a measurable runtime prototype and benchmark harness. Model quality is determined primarily by model architecture, weights and training; a runtime can improve execution efficiency but cannot create missing model capability.
+
+## Repository layout
+- `docs/ARCHITECTURE.md` — system design and constraints.
+- `language/NOVA-LANGUAGE.md` — proposed declarative workload language.
+- `crates/nova-scheduler/` — first Rust scheduling prototype.
+- `benchmarks/README.md` — reproducible measurement plan.
+
+## Current status
+Early prototype. No model backend, Android integration, GPU/NPU delegate, or performance claim is implemented yet.
+
+## Development principles
+1. Establish a reproducible baseline before optimizing.
+2. Never assume a hardware accelerator exists or is faster.
+3. Fall back safely when an operation is unsupported.
+4. Measure latency, memory, energy and temperature together.
+5. Keep experimental features behind explicit configuration.
+
+## License
+TBD. Choose a license before publishing reusable code or accepting contributions.
