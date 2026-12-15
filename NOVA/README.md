@@ -17,11 +17,11 @@ NOVA does not claim to run Claude-class models on a mid-range phone. The first m
 - `language/NOVA-LANGUAGE.md` — proposed declarative workload language.
 - `crates/nova-scheduler/` — first Rust scheduling prototype.
 - `crates/nova-kernels/` — portable CPU reference kernels for F32 matrix multiplication and INT8 dot products, with unit tests and a microbenchmark example.
-- `crates/nova-memory/` — checked tensor/KV-cache size calculations and bounded reservation accounting (metadata only; no tensor buffers allocated).
+- `crates/nova-memory/` — checked tensor/KV-cache sizing plus direct tensor/cache budget reservations (metadata only; no tensor buffers allocated).
 - `benchmarks/README.md` — reproducible measurement plan.
 
 ## Current status
-Early prototype. Includes tested portable CPU reference tensor kernels, a cost-based backend planner, runtime planning interfaces, inference metric helpers, a draft workload-language specification, a microbenchmark example, checked tensor and KV-cache sizing, bounded memory reservation accounting, and GitHub Actions CI. The kernels are correctness baselines, not optimized SIMD/GPU implementations. The memory crate is a sizing/accounting prototype; it does not allocate tensor buffers or implement a live KV cache. No Android hardware adapter, GPU/NPU delegate, model loader, tokenizer, or end-to-end inference runtime is implemented yet.
+Early prototype. Includes tested portable CPU reference tensor kernels, a cost-based backend planner, runtime planning interfaces, inference metric helpers, a draft workload-language specification, a microbenchmark example, checked tensor and KV-cache sizing, direct bounded tensor/KV-cache reservations, and GitHub Actions CI. The kernels are correctness baselines, not optimized SIMD/GPU implementations. The memory crate is a sizing/accounting prototype; it does not allocate tensor buffers or implement a live KV cache. No Android hardware adapter, GPU/NPU delegate, model loader, tokenizer, or end-to-end inference runtime is implemented yet.
 
 ## Development principles
 1. Establish a reproducible baseline before optimizing.
