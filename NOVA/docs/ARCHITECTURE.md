@@ -75,3 +75,12 @@ The `nova-format` crate reads the fixed 24-byte GGUF header using `Read + Seek`.
 The metadata validator walks the declared metadata records and supports GGUF scalar types (IDs 0–8 and 10–12) plus flat arrays of supported scalar types. It validates UTF-8 strings and booleans, limits each string to 1 MiB, each array to one million items, and total metadata bytes to 16 MiB. It stores only a compact type-count summary rather than retaining untrusted metadata values. Nested arrays are rejected by this prototype.
 
 This remains a partial parser, not a model loader. It does not parse tensor names/descriptors, tensor dimensions, alignment, tensor data offsets, or weights. A subsequent stage must parse tensor descriptors with checked dimension products and alignment/offset arithmetic, then prove every tensor range is inside the actual file before any mapping or allocation.
+
+
+## 10. GGUF tensor descriptor validation prototype
+
+After metadata validation, nova-format can parse the tensor-info records without reading the weight payload. It bounds descriptor count and aggregate descriptor bytes, validates UTF-8 names and uniqueness, accepts ranks 1–4 with non-zero dimensions, and uses checked arithmetic for element and byte counts.
+
+The first storage-size implementation intentionally supports only GGML F32 (type 0) and F16 (type 1). Quantized types are rejected rather than assigned an approximate size; each quantized format needs its own verified block-size rule before its file range can be trusted. The parser reads general.alignment as UINT32 when present, rejects duplicate or invalid values, and otherwise uses the GGUF default of 32. It verifies aligned relative offsets and checks every computed data range against the file length.
+
+This remains a metadata validator, not a model loader: it does not read or map tensor weights, decode quantization blocks, validate architecture-specific tensor naming, load a tokenizer, or run inference. Descriptor validation is not yet a substitute for validating the complete GGUF file against a production loader.
