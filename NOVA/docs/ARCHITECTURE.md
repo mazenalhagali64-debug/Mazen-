@@ -49,22 +49,18 @@ The first target is an Android library/service, not a replacement operating syst
 - Treat downloaded models and plugins as untrusted inputs.
 - Keep a CPU fallback for unsupported accelerator operations.
 
-
 ## 7. Memory planning prototype
 
 The `nova-memory` crate currently provides metadata-only primitives:
-
 - Checked tensor byte sizing from shape and element type.
 - Checked key/value cache sizing: `2 × layers × context_tokens × KV_heads × head_dim × bytes_per_element`.
 - A bounded reservation ledger that rejects overcommit and detects duplicate or unknown releases.
 
 This ledger accounts for planned memory; it does not allocate, own, or free tensor buffers. A future allocator must connect reservations to real buffer lifetimes and release them on every success, error, and cancellation path. KV-cache sizing must also account for the selected model's actual architecture, cache dtype, paging strategy, and runtime overhead before it can be treated as a device memory estimate.
 
-
 ### Reservation API
 
 Callers can reserve a validated tensor directly with `MemoryBudget::reserve_tensor`, or calculate and reserve a key/value cache in one checked operation with `MemoryBudget::reserve_kv_cache`. If sizing fails or the budget is insufficient, the ledger remains unchanged. These APIs still reserve accounting capacity only; they do not allocate physical memory.
-
 
 ## 8. Model metadata validation prototype
 
@@ -72,9 +68,10 @@ The `nova-model` crate validates caller-supplied manifest metadata before a futu
 
 This is deliberately not a file parser or model loader. Real loaders must independently validate container headers, tensor names/shapes, offsets, file bounds, tokenizer metadata, architecture compatibility and checksums before mapping or allocating data. The estimate excludes activations, temporary workspaces, allocator fragmentation, runtime overhead and OS memory pressure; it is not a promise that a model will fit.
 
+## 9. GGUF header and metadata validation prototype
 
-## 9. GGUF header parser prototype
+The `nova-format` crate reads the fixed 24-byte GGUF header using `Read + Seek`. It validates the `GGUF` magic, accepts versions 2 and 3, checks the file length, decodes tensor and metadata counts as little-endian integers, and rejects counts above configured limits without allocating from those counts.
 
-The `nova-format` crate currently reads only the fixed 24-byte GGUF header using `Read + Seek`. It validates the `GGUF` magic, accepts versions 2 and 3, checks the file is at least header-sized, decodes the tensor and metadata counts as little-endian integers, and rejects counts above conservative configured limits. It performs no allocation based on those untrusted counts.
+The metadata validator walks the declared metadata records and supports GGUF scalar types (IDs 0–8 and 10–12) plus flat arrays of supported scalar types. It validates UTF-8 strings and booleans, limits each string to 1 MiB, each array to one million items, and total metadata bytes to 16 MiB. It stores only a compact type-count summary rather than retaining untrusted metadata values. Nested arrays are rejected by this prototype.
 
-This is not a complete GGUF parser. It does not read metadata key/value entries, tensor names or dimensions, alignment, tensor data offsets, or weights. The next parser stage must implement the GGUF metadata type system with bounded string/array lengths and checked offset arithmetic, then validate tensor descriptors against the actual file length before any mapping or allocation.
+This remains a partial parser, not a model loader. It does not parse tensor names/descriptors, tensor dimensions, alignment, tensor data offsets, or weights. A subsequent stage must parse tensor descriptors with checked dimension products and alignment/offset arithmetic, then prove every tensor range is inside the actual file before any mapping or allocation.
