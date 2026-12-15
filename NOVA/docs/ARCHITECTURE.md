@@ -84,3 +84,8 @@ After metadata validation, nova-format can parse the tensor-info records without
 The storage-size implementation supports GGML F32 (type 0), F16 (type 1), Q4_0 (type 2), Q4_1 (type 3), Q5_0 (type 6), Q5_1 (type 7), and Q8_0 (type 8). For block-quantized formats it uses the upstream block widths and exact serialized block sizes, and requires the first tensor dimension to be divisible by the block width. Other quantized types are rejected rather than assigned an approximate size; each additional format needs its own verified block-size rule before its file range can be trusted. The parser reads general.alignment as UINT32 when present, rejects duplicate or invalid values, and otherwise uses the GGUF default of 32. It verifies aligned relative offsets and checks every computed data range against the file length.
 
 This remains a metadata validator, not a model loader: it does not read or map tensor weights, decode quantization blocks, validate architecture-specific tensor naming, load a tokenizer, or run inference. Descriptor validation is not yet a substitute for validating the complete GGUF file against a production loader.
+
+
+## 11. Bounded tensor payload streaming
+
+The `stream_gguf_tensor` API copies a descriptor's payload to a caller-provided `Write` sink in fixed 64 KiB chunks. It checks the descriptor's absolute byte range against the declared GGUF file length and handles truncated underlying reads without allocating a tensor-sized buffer. This is a bounded byte-streaming primitive only: it is not a model loader, does not decode quantized blocks, does not construct runtime tensors, and does not perform checksum or architecture-level validation.
