@@ -64,3 +64,10 @@ This ledger accounts for planned memory; it does not allocate, own, or free tens
 ### Reservation API
 
 Callers can reserve a validated tensor directly with `MemoryBudget::reserve_tensor`, or calculate and reserve a key/value cache in one checked operation with `MemoryBudget::reserve_kv_cache`. If sizing fails or the budget is insufficient, the ledger remains unchanged. These APIs still reserve accounting capacity only; they do not allocate physical memory.
+
+
+## 8. Model metadata validation prototype
+
+The `nova-model` crate validates caller-supplied manifest metadata before a future loader opens large model files. It checks non-empty identifiers and weights, non-zero dimensions, hidden-size/head-dimension consistency, grouped-query KV-head divisibility, and checked arithmetic. It then estimates the minimum resident bytes as weight-file bytes plus the configured key/value cache.
+
+This is deliberately not a file parser or model loader. Real loaders must independently validate container headers, tensor names/shapes, offsets, file bounds, tokenizer metadata, architecture compatibility and checksums before mapping or allocating data. The estimate excludes activations, temporary workspaces, allocator fragmentation, runtime overhead and OS memory pressure; it is not a promise that a model will fit.
