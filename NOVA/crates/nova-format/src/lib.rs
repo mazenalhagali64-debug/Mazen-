@@ -336,6 +336,44 @@ pub fn read_gguf_tensor_descriptors<R: Read + Seek>(
     Ok(TensorDescriptorSummary { tensors, alignment, data_section_start:data_start })
 }
 
+
+/// Streams one already-validated tensor payload to a caller-provided sink.
+/// Uses a fixed 64 KiB stack buffer, never allocates the full tensor, and
+/// refuses descriptors whose declared byte range exceeds the GGUF file length.
+/// The caller remains responsible for choosing an appropriate destination and
+/// for any model-specific decoding or integrity checks.
+pub fn stream_gguf_tensor<R: Read + Seek, W: io::Write>(
+    reader: &mut R,
+    header: &GgufHeader,
+    tensor: &GgufTensorDescriptor,
+    sink: &mut W,
+) -> Result<u64, GgufHeaderError> {
+    let end = tensor.absolute_data_start
+        .checked_add(tensor.byte_len)
+        .ok_or(GgufHeaderError::OffsetOverflow)?;
+    if end > header.file_len {
+        return Err(GgufHeaderError::TensorDataOutOfBounds { end, file_len: header.file_len });
+    }
+    reader.seek(SeekFrom::Start(tensor.absolute_data_start))?;
+    let mut remaining = tensor.byte_len;
+    let mut buffer = [0u8; 64 * 1024];
+    let mut written = 0u64;
+    while remaining > 0 {
+        let take = remaining.min(buffer.len() as u64) as usize;
+        reader.read_exact(&mut buffer[..take]).map_err(|e| {
+            if e.kind() == io::ErrorKind::UnexpectedEof {
+                GgufHeaderError::UnexpectedEof
+            } else {
+                GgufHeaderError::Io(e)
+            }
+        })?;
+        sink.write_all(&buffer[..take])?;
+        remaining -= take as u64;
+        written = written.checked_add(take as u64).ok_or(GgufHeaderError::OffsetOverflow)?;
+    }
+    Ok(written)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,4 +525,35 @@ mod tensor_descriptor_tests {
  #[test] fn rejects_unaligned_offset() { let mut c=head(1,0); info(c.get_mut(),"x",&[1],0,1); assert!(matches!(parse(&mut c),Err(GgufHeaderError::MisalignedTensorOffset(1)))); }
  #[test] fn rejects_data_beyond_eof() { let mut c=head(1,0); info(c.get_mut(),"x",&[100],0,0); let n=(c.get_ref().len()+31)/32*32; c.get_mut().resize(n+8,0); assert!(matches!(parse(&mut c),Err(GgufHeaderError::TensorDataOutOfBounds{..}))); }
  #[test] fn rejects_truncated_descriptor() { let mut c=head(1,0); ps(c.get_mut(),b"short"); assert!(matches!(parse(&mut c),Err(GgufHeaderError::UnexpectedEof))); }
+}
+
+
+#[cfg(test)]
+mod tensor_stream_tests {
+ use super::*; use std::io::Cursor;
+ #[test]
+ fn streams_tensor_payload_without_changing_declared_length() {
+    let payload: Vec<u8>=(0..200_000).map(|i|(i%251) as u8).collect();
+    let mut file=vec![0u8;128]; file.extend_from_slice(&payload);
+    let mut input=Cursor::new(file);
+    let header=GgufHeader{version:3,tensor_count:1,metadata_count:0,file_len:input.get_ref().len() as u64};
+    let descriptor=GgufTensorDescriptor{name:"payload".into(),dimensions:vec![payload.len() as u64],ggml_type:0,relative_offset:0,byte_len:payload.len() as u64,absolute_data_start:128};
+    let mut output=Vec::new();
+    let n=stream_gguf_tensor(&mut input,&header,&descriptor,&mut output).unwrap();
+    assert_eq!(n,payload.len() as u64); assert_eq!(output,payload);
+ }
+ #[test]
+ fn refuses_tensor_range_outside_header_file_length() {
+    let mut input=Cursor::new(vec![0u8;64]);
+    let header=GgufHeader{version:3,tensor_count:1,metadata_count:0,file_len:64};
+    let descriptor=GgufTensorDescriptor{name:"bad".into(),dimensions:vec![8],ggml_type:0,relative_offset:0,byte_len:32,absolute_data_start:48};
+    assert!(matches!(stream_gguf_tensor(&mut input,&header,&descriptor,&mut Vec::new()),Err(GgufHeaderError::TensorDataOutOfBounds{..})));
+ }
+ #[test]
+ fn reports_truncated_underlying_payload() {
+    let mut input=Cursor::new(vec![0u8;64]);
+    let header=GgufHeader{version:3,tensor_count:1,metadata_count:0,file_len:128};
+    let descriptor=GgufTensorDescriptor{name:"short".into(),dimensions:vec![8],ggml_type:0,relative_offset:0,byte_len:32,absolute_data_start:96};
+    assert!(matches!(stream_gguf_tensor(&mut input,&header,&descriptor,&mut Vec::new()),Err(GgufHeaderError::UnexpectedEof)));
+ }
 }
