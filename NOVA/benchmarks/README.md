@@ -18,3 +18,18 @@ Start with the user's Redmi 15C, then add at least one device with a documented 
 
 ## First milestone
 Benchmark a small, locally stored model through one established inference runtime. Then compare baseline CPU execution with each supported accelerator. Only after that should NOVA's scheduler be evaluated.
+
+## Portable CPU kernel microbenchmark
+
+A small Rust microbenchmark is available for the reference kernels:
+
+```sh
+cargo run --release -p nova-kernels --example kernel_bench
+```
+
+It reports total elapsed time and average time per iteration for a 64×64
+F32 matrix multiplication and an INT8 dot product. Run it on the target
+physical device and record the CPU model, OS version, power mode, temperature,
+and whether the device was thermally throttled. Repeat runs; this simple
+harness is an initial diagnostic, not a statistically rigorous benchmark
+suite and not evidence of model token-generation speed.
