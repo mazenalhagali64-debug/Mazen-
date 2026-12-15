@@ -34,7 +34,7 @@ pub fn plan_operation(
 ) -> Result<BackendPlan, ScheduleError> {
     let eligible: Vec<Candidate> = measured_candidates
         .iter()
-        .filter(|candidate| candidate.memory_required_bytes >= operation.required_memory_bytes)
+        .filter(|candidate| candidate.available_memory_bytes >= operation.required_memory_bytes)
         .cloned()
         .collect();
 
