@@ -19,10 +19,11 @@ NOVA does not claim to run Claude-class models on a mid-range phone. The first m
 - `crates/nova-kernels/` — portable CPU reference kernels for F32 matrix multiplication and INT8 dot products, with unit tests and a microbenchmark example.
 - `crates/nova-memory/` — checked tensor/KV-cache sizing plus bounded reservations (metadata only).
 - `crates/nova-model/` — model-manifest metadata validation and minimum weights + KV-cache memory estimates (no model files loaded).
+- `crates/nova-format/` — bounded GGUF fixed-header parser prototype; it does not parse metadata records, tensor descriptors, or weights.
 - `benchmarks/README.md` — reproducible measurement plan.
 
 ## Current status
-Early prototype. Includes tested portable CPU reference tensor kernels, a cost-based backend planner, runtime planning interfaces, inference metric helpers, a draft workload-language specification, a microbenchmark example, checked tensor and KV-cache sizing, direct bounded tensor/KV-cache reservations, validated model metadata and minimum memory estimation, and GitHub Actions CI. The kernels are correctness baselines, not optimized SIMD/GPU implementations. The memory crate is a sizing/accounting prototype; it does not allocate tensor buffers or implement a live KV cache. No Android hardware adapter, GPU/NPU delegate, model file loader, tokenizer, or end-to-end inference runtime is implemented yet.
+Early prototype. Includes tested portable CPU reference tensor kernels, a cost-based backend planner, runtime planning interfaces, inference metric helpers, a draft workload-language specification, a microbenchmark example, checked tensor and KV-cache sizing, direct bounded tensor/KV-cache reservations, validated model metadata and minimum memory estimation, a bounded GGUF header parser prototype, and GitHub Actions CI. The GGUF parser reads only the fixed 24-byte header and validates magic, versions 2–3, file length, and conservative count limits; it does not parse metadata values, tensor descriptors, offsets, or weight data. The kernels are correctness baselines, not optimized SIMD/GPU implementations. The memory crate is a sizing/accounting prototype; it does not allocate tensor buffers or implement a live KV cache. No Android hardware adapter, GPU/NPU delegate, complete model file loader, tokenizer, or end-to-end inference runtime is implemented yet.
 
 ## Development principles
 1. Establish a reproducible baseline before optimizing.
