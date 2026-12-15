@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn supports_zero_sized_dimensions() {
-        assert_eq!(matmul_f32(&[], &[], 0, 3, 2).unwrap(), Vec::<f32>::new());
+        assert_eq!(matmul_f32(&[], &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 0, 3, 2).unwrap(), Vec::<f32>::new());
     }
 
     #[test]
@@ -97,7 +97,7 @@ mod tests {
     fn computes_scaled_quantized_dot_product() {
         let a = [2_i8, -3, 4];
         let b = [5_i8, 6, -2];
-        assert_eq!(quantized_dot_i8(&a, &b, 0.5, 0.25).unwrap(), -5.75);
+        assert_eq!(quantized_dot_i8(&a, &b, 0.5, 0.25).unwrap(), -2.0);
     }
 
     #[test]
