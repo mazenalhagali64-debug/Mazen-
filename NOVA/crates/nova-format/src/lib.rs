@@ -55,6 +55,7 @@ pub enum GgufHeaderError {
     InvalidTensorDimensions(u32), UnsupportedTensorType(u32), DuplicateTensorName,
     DescriptorBudgetExceeded, MisalignedTensorOffset(u64),
     TensorDataOutOfBounds { end: u64, file_len: u64 },
+    OverlappingTensorData { first_end: u64, second_start: u64 },
 }
 
 impl fmt::Display for GgufHeaderError {
@@ -83,6 +84,7 @@ impl fmt::Display for GgufHeaderError {
             Self::DescriptorBudgetExceeded => write!(f, "GGUF tensor descriptors exceed byte budget"),
             Self::MisalignedTensorOffset(v) => write!(f, "GGUF tensor offset is not aligned: {v}"),
             Self::TensorDataOutOfBounds { end, file_len } => write!(f, "GGUF tensor data ends at {end}, beyond file length {file_len}"),
+            Self::OverlappingTensorData { first_end, second_start } => write!(f, "GGUF tensor data ranges overlap: end {first_end}, next start {second_start}"),
         }
     }
 }
@@ -327,11 +329,19 @@ pub fn read_gguf_tensor_descriptors<R: Read + Seek>(
     let descriptor_end=reader.stream_position()?;
     let data_start=align_up(descriptor_end,alignment)?;
     if data_start>header.file_len { return Err(GgufHeaderError::UnexpectedEof); }
+    let mut ranges=Vec::with_capacity(tensors.len());
     for t in &mut tensors {
         let absolute=data_start.checked_add(t.relative_offset).ok_or(GgufHeaderError::OffsetOverflow)?;
         let end=absolute.checked_add(t.byte_len).ok_or(GgufHeaderError::OffsetOverflow)?;
         if end>header.file_len { return Err(GgufHeaderError::TensorDataOutOfBounds{end,file_len:header.file_len}); }
         t.absolute_data_start=absolute;
+        ranges.push((absolute,end));
+    }
+    ranges.sort_unstable_by_key(|range| range.0);
+    for pair in ranges.windows(2) {
+        if pair[1].0 < pair[0].1 {
+            return Err(GgufHeaderError::OverlappingTensorData { first_end: pair[0].1, second_start: pair[1].0 });
+        }
     }
     Ok(TensorDescriptorSummary { tensors, alignment, data_section_start:data_start })
 }
@@ -524,6 +534,7 @@ mod tensor_descriptor_tests {
  #[test] fn rejects_duplicate_names() { let mut c=head(2,0); info(c.get_mut(),"x",&[1],0,0); info(c.get_mut(),"x",&[1],0,32); assert!(matches!(parse(&mut c),Err(GgufHeaderError::DuplicateTensorName))); }
  #[test] fn rejects_unaligned_offset() { let mut c=head(1,0); info(c.get_mut(),"x",&[1],0,1); assert!(matches!(parse(&mut c),Err(GgufHeaderError::MisalignedTensorOffset(1)))); }
  #[test] fn rejects_data_beyond_eof() { let mut c=head(1,0); info(c.get_mut(),"x",&[100],0,0); let n=(c.get_ref().len()+31)/32*32; c.get_mut().resize(n+8,0); assert!(matches!(parse(&mut c),Err(GgufHeaderError::TensorDataOutOfBounds{..}))); }
+ #[test] fn rejects_overlapping_tensor_data_ranges() { let mut c=head(2,0); info(c.get_mut(),"a",&[16],0,0); info(c.get_mut(),"b",&[16],0,32); let n=(c.get_ref().len()+31)/32*32; c.get_mut().resize(n+128,0); assert!(matches!(parse(&mut c),Err(GgufHeaderError::OverlappingTensorData{..}))); }
  #[test] fn rejects_truncated_descriptor() { let mut c=head(1,0); ps(c.get_mut(),b"short"); assert!(matches!(parse(&mut c),Err(GgufHeaderError::UnexpectedEof))); }
 }
 
