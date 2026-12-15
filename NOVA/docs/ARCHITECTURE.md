@@ -48,3 +48,14 @@ The first target is an Android library/service, not a replacement operating syst
 - Do not silently route private prompts or model data to a network service.
 - Treat downloaded models and plugins as untrusted inputs.
 - Keep a CPU fallback for unsupported accelerator operations.
+
+
+## 7. Memory planning prototype
+
+The `nova-memory` crate currently provides metadata-only primitives:
+
+- Checked tensor byte sizing from shape and element type.
+- Checked key/value cache sizing: `2 × layers × context_tokens × KV_heads × head_dim × bytes_per_element`.
+- A bounded reservation ledger that rejects overcommit and detects duplicate or unknown releases.
+
+This ledger accounts for planned memory; it does not allocate, own, or free tensor buffers. A future allocator must connect reservations to real buffer lifetimes and release them on every success, error, and cancellation path. KV-cache sizing must also account for the selected model's actual architecture, cache dtype, paging strategy, and runtime overhead before it can be treated as a device memory estimate.
