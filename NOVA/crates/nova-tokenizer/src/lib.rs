@@ -30,6 +30,9 @@ pub enum TokenizerError {
     InvalidTokenType { index: usize, value: u32 },
     SpecialTokenOutOfRange { key: &'static str, id: u32, vocab_size: usize },
     MissingByteFallbackToken { byte: u8 },
+    InvalidTokenId { id: usize, vocab_size: usize },
+    InvalidByteTokenPiece { id: usize },
+    InvalidByteSequence,
 }
 impl std::fmt::Display for TokenizerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -322,6 +325,67 @@ pub fn encode_with_special_tokens(
     }
     Ok(output)
 }
+
+    /// Decodes token IDs to UTF-8 text.
+    ///
+    /// Byte-classified tokens are accumulated and decoded as one UTF-8 sequence,
+    /// so multi-byte Unicode characters split across GGUF byte tokens are restored.
+    /// Other token pieces are appended verbatim. Model-specific whitespace
+    /// detokenization and normalization are intentionally left to the caller.
+    pub fn decode(
+        &self,
+        token_ids: &[u32],
+        token_pieces: &[String],
+        metadata: &TokenizerMetadata,
+    ) -> Result<String, TokenizerError> {
+        if token_pieces.len() != self.vocab_size {
+            return Err(TokenizerError::ScoreCountMismatch {
+                tokens: self.vocab_size,
+                scores: token_pieces.len(),
+            });
+        }
+        if let Some(types) = metadata.token_types.as_ref() {
+            if types.len() != token_pieces.len() {
+                return Err(TokenizerError::InvalidTokenTypeCount {
+                    tokens: token_pieces.len(),
+                    token_types: types.len(),
+                });
+            }
+        }
+
+        let mut output = String::new();
+        let mut pending_bytes = Vec::new();
+        for &raw_id in token_ids {
+            let id = raw_id as usize;
+            let piece = token_pieces.get(id).ok_or(TokenizerError::InvalidTokenId {
+                id,
+                vocab_size: self.vocab_size,
+            })?;
+            let is_byte = metadata.token_types.as_ref()
+                .map(|types| types[id] == GgufTokenType::Byte)
+                .unwrap_or(false);
+            if is_byte {
+                let byte = byte_piece_value(piece)
+                    .ok_or(TokenizerError::InvalidByteTokenPiece { id })?;
+                pending_bytes.push(byte);
+            } else {
+                if !pending_bytes.is_empty() {
+                    let decoded = std::str::from_utf8(&pending_bytes)
+                        .map_err(|_| TokenizerError::InvalidByteSequence)?;
+                    output.push_str(decoded);
+                    pending_bytes.clear();
+                }
+                output.push_str(piece);
+            }
+        }
+        if !pending_bytes.is_empty() {
+            let decoded = std::str::from_utf8(&pending_bytes)
+                .map_err(|_| TokenizerError::InvalidByteSequence)?;
+            output.push_str(decoded);
+        }
+        Ok(output)
+    }
+
 }
 
 #[cfg(test)]
