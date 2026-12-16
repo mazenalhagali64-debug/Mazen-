@@ -1,0 +1,41 @@
+{
+  "name": "repoatlas",
+  "version": "1.0.0",
+  "description": "Turn any codebase into an interactive architecture map and ARCHITECTURE.md — zero API keys required.",
+  "main": "dist/src/cli.js",
+  "bin": {
+    "repoatlas": "dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/src/cli.js",
+    "test": "tsc && node --test dist/tests/*.test.js",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "architecture",
+    "codebase",
+    "visualization",
+    "mermaid",
+    "dependency-graph",
+    "cli",
+    "developer-tools"
+  ],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0"
+  },
+  "files": [
+    "dist/src"
+  ],
+  "dependencies": {
+    "typescript": "^5.4.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
