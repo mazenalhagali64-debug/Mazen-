@@ -177,7 +177,7 @@ mod tests {
         cache.append(&[2., 3., 4., 5.], &[6., 7., 8., 9.]).unwrap();
         assert_eq!(cache.len(), 2);
         assert_eq!(cache.bytes_reserved(), 3 * 2 * 2 * 2 * 4);
-        assert_eq!(cache.bytes_used(), 2 * 2 * 2 * 4);
+        assert_eq!(cache.bytes_used(), 2 * 2 * 2 * 2 * 4);
     }
 
     #[test]
@@ -195,7 +195,8 @@ mod tests {
         cache.append(&[1., 0.], &[2., 0.]).unwrap();
         cache.append(&[0., 1.], &[0., 2.]).unwrap();
         let result = cache.attend(&[1., 0.], TensorLimits::default()).unwrap();
-        let expected_first = 2.0f32.exp() / (2.0f32.exp() + 1.0);
+        let scaled_score = 1.0f32 / 2.0f32.sqrt();
+        let expected_first = scaled_score.exp() / (scaled_score.exp() + 1.0);
         assert!((result.as_slice()[0] - 2.0 * expected_first).abs() < 1e-5);
         assert!((result.as_slice()[1] - 2.0 * (1.0 - expected_first)).abs() < 1e-5);
     }
