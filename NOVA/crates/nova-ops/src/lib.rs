@@ -79,6 +79,51 @@ pub fn embedding(
     Ok(TensorF32::from_vec(&[row.len()], values, limits)?)
 }
 
+
+/// Applies RMS normalization to a vector: x * rsqrt(mean(x*x) + epsilon) * scale.
+pub fn rms_norm(
+    input: &TensorF32,
+    scale: &TensorF32,
+    epsilon: f32,
+    limits: TensorLimits,
+) -> Result<TensorF32, OpError> {
+    if input.rank() != 1 || scale.rank() != 1 || input.shape() != scale.shape()
+        || !epsilon.is_finite() || epsilon <= 0.0 {
+        return Err(OpError::ShapeMismatch);
+    }
+    let mean_square = input.as_slice().iter()
+        .map(|&v| v * v)
+        .sum::<f32>() / input.len() as f32;
+    let inverse_rms = (mean_square + epsilon).sqrt().recip();
+    let mut output = Vec::new();
+    output.try_reserve_exact(input.len()).map_err(|_| OpError::AllocationFailed)?;
+    for (&value, &gain) in input.as_slice().iter().zip(scale.as_slice()) {
+        output.push(value * inverse_rms * gain);
+    }
+    Ok(TensorF32::from_vec(input.shape(), output, limits)?)
+}
+
+/// Applies the SiLU activation element-wise: x / (1 + exp(-x)).
+pub fn silu(input: &TensorF32, limits: TensorLimits) -> Result<TensorF32, OpError> {
+    let mut output = Vec::new();
+    output.try_reserve_exact(input.len()).map_err(|_| OpError::AllocationFailed)?;
+    output.extend(input.as_slice().iter().map(|&x| x / (1.0 + (-x).exp())));
+    Ok(TensorF32::from_vec(input.shape(), output, limits)?)
+}
+
+/// Adds two tensors with identical shapes (residual connection).
+pub fn residual_add(
+    left: &TensorF32,
+    right: &TensorF32,
+    limits: TensorLimits,
+) -> Result<TensorF32, OpError> {
+    if left.shape() != right.shape() { return Err(OpError::ShapeMismatch); }
+    let mut output = Vec::new();
+    output.try_reserve_exact(left.len()).map_err(|_| OpError::AllocationFailed)?;
+    output.extend(left.as_slice().iter().zip(right.as_slice()).map(|(&a, &b)| a + b));
+    Ok(TensorF32::from_vec(left.shape(), output, limits)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,6 +155,33 @@ mod tests {
         let input = TensorF32::from_vec(&[3], vec![1., 2., 3.], limits()).unwrap();
         let weights = TensorF32::from_vec(&[2, 2], vec![1.; 4], limits()).unwrap();
         assert_eq!(linear(&input, &weights, None, limits()).unwrap_err(), OpError::ShapeMismatch);
+    }
+
+
+    #[test]
+    fn applies_rms_norm_with_unit_scale() {
+        let input = TensorF32::from_vec(&[2], vec![3., 4.], limits()).unwrap();
+        let scale = TensorF32::from_vec(&[2], vec![1., 1.], limits()).unwrap();
+        let output = rms_norm(&input, &scale, 1e-5, limits()).unwrap();
+        assert!((output.as_slice()[0] - 0.848528).abs() < 1e-5);
+        assert!((output.as_slice()[1] - 1.131371).abs() < 1e-5);
+    }
+
+    #[test]
+    fn applies_silu_activation() {
+        let input = TensorF32::from_vec(&[3], vec![-2., 0., 2.], limits()).unwrap();
+        let output = silu(&input, limits()).unwrap();
+        assert!(output.as_slice()[0] < 0.0);
+        assert_eq!(output.as_slice()[1], 0.0);
+        assert!((output.as_slice()[2] - 1.761594).abs() < 1e-5);
+    }
+
+    #[test]
+    fn adds_residual_tensors() {
+        let left = TensorF32::from_vec(&[2, 2], vec![1., 2., 3., 4.], limits()).unwrap();
+        let right = TensorF32::from_vec(&[2, 2], vec![4., 3., 2., 1.], limits()).unwrap();
+        let output = residual_add(&left, &right, limits()).unwrap();
+        assert_eq!(output.as_slice(), &[5., 5., 5., 5.]);
     }
 
     #[test]
