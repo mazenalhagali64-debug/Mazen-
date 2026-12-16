@@ -8,4 +8,5 @@ rust-version.workspace = true
 [dependencies]
 nova-ops = { path = "../nova-ops" }
 nova-tensor = { path = "../nova-tensor" }
-nova-transformer = { path = "../nova-transformer" }nova-attention = { path = "../nova-attention" }
+nova-transformer = { path = "../nova-transformer" }
+nova-attention = { path = "../nova-attention" }
