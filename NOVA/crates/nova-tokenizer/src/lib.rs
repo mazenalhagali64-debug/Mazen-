@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 pub const MAX_VOCAB_ITEMS: usize = 1_000_000;
 pub const MAX_TOKEN_CHARS: usize = 4096;
+pub const MAX_TOTAL_TOKEN_CHARS: usize = 512_000;
 pub const MAX_INPUT_CHARS: usize = 16_384;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +19,7 @@ pub enum TokenizerError {
     WrongMetadataType(&'static str),
     EmptyVocabulary,
     VocabularyTooLarge(usize),
+    VocabularyTextTooLarge(usize),
     ScoreCountMismatch { tokens: usize, scores: usize },
     TokenTooLong { index: usize, chars: usize },
     InvalidScore { index: usize },
@@ -54,8 +56,11 @@ impl UnigramTokenizer {
             return Err(TokenizerError::ScoreCountMismatch { tokens: tokens.len(), scores: scores.len() });
         }
         let mut trie = vec![TrieNode::default()];
+        let mut total_chars = 0usize;
         for (id, (token, &score)) in tokens.iter().zip(scores).enumerate() {
             let count = token.chars().count();
+            total_chars = total_chars.checked_add(count).ok_or(TokenizerError::VocabularyTextTooLarge(usize::MAX))?;
+            if total_chars > MAX_TOTAL_TOKEN_CHARS { return Err(TokenizerError::VocabularyTextTooLarge(total_chars)); }
             if count > MAX_TOKEN_CHARS { return Err(TokenizerError::TokenTooLong { index:id, chars:count }); }
             if !score.is_finite() { return Err(TokenizerError::InvalidScore { index:id }); }
             if token.is_empty() { continue; }
