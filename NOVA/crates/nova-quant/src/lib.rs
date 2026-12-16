@@ -1,6 +1,6 @@
 //! Bounded GGML tensor dequantization for NOVA.
 //!
-//! Supported GGML types: F32 (0), F16 (1), Q4_0 (2), Q4_1 (3), Q8_0 (8).
+//! Supported GGML types: F32 (0), F16 (1), Q4_0 (2), Q4_1 (3), Q5_0 (6), Q5_1 (7), Q8_0 (8).
 //! Quantized layouts and decode order follow ggml-org/ggml's reference
 //! dequantize_row_q4_0, dequantize_row_q4_1 and dequantize_row_q8_0 routines.
 
@@ -82,6 +82,8 @@ fn expected_payload_bytes(ty: u32, elements: usize) -> Result<usize, DequantErro
         1 => (1, 2),
         2 => (QK4, 18),
         3 => (QK4, 20),
+        6 => (QK4, 22),
+        7 => (QK4, 24),
         8 => (QK8, 34),
         other => return Err(DequantError::UnsupportedType(other)),
     };
@@ -154,6 +156,43 @@ pub fn dequantize_tensor(
                 }
             }
         }
+        6 => {
+            for block in payload.chunks_exact(22) {
+                let d = f16_to_f32(u16::from_le_bytes([block[0], block[1]]));
+                let qh = u32::from_le_bytes([block[2], block[3], block[4], block[5]]);
+                for j in 0..16 {
+                    let packed = block[6 + j];
+                    let high = ((qh >> j) & 1) << 4;
+                    let value = ((packed & 0x0f) as u32 | high) as i32 - 16;
+                    output.push(value as f32 * d);
+                }
+                for j in 0..16 {
+                    let packed = block[6 + j];
+                    let high = ((qh >> (j + 16)) & 1) << 4;
+                    let value = ((packed >> 4) as u32 | high) as i32 - 16;
+                    output.push(value as f32 * d);
+                }
+            }
+        }
+        7 => {
+            for block in payload.chunks_exact(24) {
+                let d = f16_to_f32(u16::from_le_bytes([block[0], block[1]]));
+                let m = f16_to_f32(u16::from_le_bytes([block[2], block[3]]));
+                let qh = u32::from_le_bytes([block[4], block[5], block[6], block[7]]);
+                for j in 0..16 {
+                    let packed = block[8 + j];
+                    let high = ((qh >> j) & 1) << 4;
+                    let value = ((packed & 0x0f) as u32 | high) as f32;
+                    output.push(value * d + m);
+                }
+                for j in 0..16 {
+                    let packed = block[8 + j];
+                    let high = ((qh >> (j + 16)) & 1) << 4;
+                    let value = ((packed >> 4) as u32 | high) as f32;
+                    output.push(value * d + m);
+                }
+            }
+        }
         8 => {
             for block in payload.chunks_exact(34) {
                 let d = f16_to_f32(u16::from_le_bytes([block[0], block[1]]));
@@ -222,6 +261,24 @@ mod tests {
         assert!(got[3..].iter().all(|&v| v == 0.0));
     }
 
+    #[test]
+    fn q5_0_matches_reference_high_bit_planes() {
+        let mut block = vec![0x00, 0x3c]; // d = 1
+        block.extend_from_slice(&[0, 0, 0, 0]);
+        block.extend(std::iter::repeat(0x10).take(16));
+        let got = dequantize_tensor(6, &[32], &block, limits()).unwrap();
+        assert!(got[..16].iter().all(|&v| v == -16.0));
+        assert!(got[16..].iter().all(|&v| v == -15.0));
+    }
+
+    #[test]
+    fn q5_1_matches_reference_affine_high_bit_planes() {
+        let mut block = vec![0x00, 0x38, 0x00, 0x3c]; // d = 0.5, m = 1
+        block.extend_from_slice(&[1, 0, 0, 1]); // set qh bits 0 and 16
+        block.extend(std::iter::repeat(0x10).take(16));
+        let got = dequantize_tensor(7, &[32], &block, limits()).unwrap();
+        assert!(got.iter().all(|&v| v == 9.0));
+    }
     #[test]
     fn rejects_wrong_payload_length() {
         assert_eq!(
