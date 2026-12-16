@@ -158,7 +158,6 @@ impl fmt::Display for MappingError {
 impl std::error::Error for MappingError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LlamaModelIndexError {
     Metadata(MetadataConfigError),
     TensorMapping(MappingError),
@@ -188,6 +187,7 @@ pub fn index_llama_model(
     Ok((config, index))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LlamaTensorIndex {
     pub roles: BTreeMap<TensorRole, usize>,
     pub hidden_size: usize,
@@ -429,11 +429,10 @@ mod tests {
         let mut metadata = sample_metadata();
         metadata.values.insert("llama.block_count".into(), GgufMetadataValue::Scalar(GgufMetadataScalar::U64(1)));
         let tensors = tiny_llama();
-        assert!(matches!(
+        assert_eq!(
             index_llama_model(&metadata, &tensors),
             Err(LlamaModelIndexError::MetadataTensorMismatch)
-                | Err(LlamaModelIndexError::TensorMapping(_))
-        ));
+        );
     }
 
     #[test]
