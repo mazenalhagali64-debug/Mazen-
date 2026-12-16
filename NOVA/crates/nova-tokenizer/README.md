@@ -12,6 +12,8 @@ GGUF tokenizer metadata readers.
   CONTROL, USER_DEFINED, UNUSED, BYTE).
 - Reads and range-checks optional unknown, BOS, EOS, and padding token IDs.
 - Bounds vocabulary size, token length, and input length.
+- Recognizes inline Control/UserDefined pieces using longest-match selection.
+- Supports GGUF UTF-8 byte fallback for unsegmentable Unicode scalars, with explicit errors for missing byte pieces.
 
 ## Not yet implemented
 This is not yet a complete GGUF tokenizer. Model-specific normalization,
