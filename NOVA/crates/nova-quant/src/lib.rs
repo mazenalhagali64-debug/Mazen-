@@ -274,7 +274,7 @@ mod tests {
     #[test]
     fn q5_1_matches_reference_affine_high_bit_planes() {
         let mut block = vec![0x00, 0x38, 0x00, 0x3c]; // d = 0.5, m = 1
-        block.extend_from_slice(&[1, 0, 0, 1]); // set qh bits 0 and 16
+        block.extend_from_slice(&[0xff, 0xff, 0xff, 0xff]); // set all fifth bits
         block.extend(std::iter::repeat(0x10).take(16));
         let got = dequantize_tensor(7, &[32], &block, limits()).unwrap();
         assert!(got.iter().all(|&v| v == 9.0));
