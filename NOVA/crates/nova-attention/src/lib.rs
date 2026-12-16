@@ -13,6 +13,7 @@ pub enum AttentionError {
     ShapeMismatch,
     SizeOverflow,
     AllocationFailed,
+    MemoryBudgetExceeded { requested: usize, limit: usize },
     NonFiniteValue,
     Tensor(TensorError),
 }
@@ -24,6 +25,7 @@ impl fmt::Display for AttentionError {
             Self::ShapeMismatch => write!(f, "query, key, value or cache dimensions do not match"),
             Self::SizeOverflow => write!(f, "KV cache size calculation overflowed"),
             Self::AllocationFailed => write!(f, "unable to reserve KV cache or attention memory"),
+            Self::MemoryBudgetExceeded { requested, limit } => write!(f, "KV cache requires {requested} bytes; budget is {limit}"),
             Self::NonFiniteValue => write!(f, "attention inputs must contain only finite values"),
             Self::Tensor(e) => write!(f, "tensor error: {e}"),
         }
@@ -42,6 +44,7 @@ pub struct KVCache {
     head_dim: usize,
     capacity: usize,
     len: usize,
+    reserved_bytes: usize,
     keys: Vec<f32>,
     values: Vec<f32>,
 }
@@ -62,13 +65,13 @@ impl KVCache {
             .and_then(|n| n.checked_mul(std::mem::size_of::<f32>()))
             .ok_or(AttentionError::SizeOverflow)?;
         if bytes > max_bytes {
-            return Err(AttentionError::AllocationFailed);
+            return Err(AttentionError::MemoryBudgetExceeded { requested: bytes, limit: max_bytes });
         }
         let mut keys = Vec::new();
         let mut values = Vec::new();
         keys.try_reserve_exact(elements).map_err(|_| AttentionError::AllocationFailed)?;
         values.try_reserve_exact(elements).map_err(|_| AttentionError::AllocationFailed)?;
-        Ok(Self { heads, head_dim, capacity, len: 0, keys, values })
+        Ok(Self { heads, head_dim, capacity, len: 0, reserved_bytes: bytes, keys, values })
     }
 
     pub fn heads(&self) -> usize { self.heads }
@@ -76,6 +79,10 @@ impl KVCache {
     pub fn capacity(&self) -> usize { self.capacity }
     pub fn len(&self) -> usize { self.len }
     pub fn is_empty(&self) -> bool { self.len == 0 }
+    /// Logical bytes reserved for the complete fixed-capacity key and value arrays.
+    pub fn bytes_reserved(&self) -> usize { self.reserved_bytes }
+
+    /// Bytes currently populated by appended key/value entries.
     pub fn bytes_used(&self) -> usize {
         (self.keys.len() + self.values.len()) * std::mem::size_of::<f32>()
     }
@@ -169,6 +176,7 @@ mod tests {
         cache.append(&[1., 2., 3., 4.], &[5., 6., 7., 8.]).unwrap();
         cache.append(&[2., 3., 4., 5.], &[6., 7., 8., 9.]).unwrap();
         assert_eq!(cache.len(), 2);
+        assert_eq!(cache.bytes_reserved(), 3 * 2 * 2 * 2 * 4);
         assert_eq!(cache.bytes_used(), 2 * 2 * 2 * 4);
     }
 
@@ -221,7 +229,7 @@ mod tests {
     #[test]
     fn rejects_wrong_dimensions_and_budget() {
         assert_eq!(KVCache::new(0, 1, 1, 100).unwrap_err(), AttentionError::ZeroDimension);
-        assert!(matches!(KVCache::new(2, 2, 4, 10), Err(AttentionError::AllocationFailed)));
+        assert_eq!(KVCache::new(2, 2, 4, 10).unwrap_err(), AttentionError::MemoryBudgetExceeded { requested: 256, limit: 10 });
         let mut cache = KVCache::new(1, 2, 2, 64).unwrap();
         assert_eq!(cache.append(&[1.], &[2.]), Err(AttentionError::ShapeMismatch));
         assert_eq!(cache.attend(&[1.], TensorLimits::default()), Err(AttentionError::ShapeMismatch));
