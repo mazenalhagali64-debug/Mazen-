@@ -18,7 +18,7 @@ NOVA does not claim to run Claude-class models on a mid-range phone. The first m
 - `crates/nova-scheduler/` — first Rust scheduling prototype.
 - `crates/nova-kernels/` — portable CPU reference kernels for F32 matrix multiplication and INT8 dot products, with unit tests and a microbenchmark example.
 - `crates/nova-tensor/` — owned row-major F32 tensor buffers with checked shapes, fallible allocation and caller-defined element/byte limits.
-- `crates/nova-ops/` — first Linear (W*x+b) and Embedding operations, including a quantized-decode-to-tensor-to-Linear integration test.
+- `crates/nova-ops/` — Linear (W*x+b), Embedding, RMSNorm, SiLU and residual-add operations, including a quantized-decode-to-tensor-to-Linear integration test.
 - `crates/nova-memory/` — checked tensor/KV-cache sizing plus bounded reservations (metadata only).
 - `crates/nova-model/` — model-manifest metadata validation and minimum weights + KV-cache memory estimates (no model files loaded).
 - `crates/nova-quant/` — bounded F32/F16 decoding and GGML Q4_0, Q4_1 and Q8_0 dequantization into F32 with exact payload-length and output-memory checks.
