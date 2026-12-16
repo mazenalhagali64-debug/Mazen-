@@ -159,3 +159,15 @@ The nova-generation generate_greedy API now connects the current CPU reference c
 The function validates vocabulary/hidden dimensions and the complete position range before the first cache mutation. It returns generated token IDs, the next absolute position, and whether EOS stopped the request. The caller still owns all weights, cache allocation/capacity, tokenizer, RNG policy for sampling, and model metadata.
 
 This is the first connected autoregressive reference loop, not a production text-generation runtime. It accepts token IDs rather than text, uses F32 CPU operations, and requires already-loaded caller-supplied tensors. It does not yet load GGUF models, map model-specific tensor names, implement tokenizer decoding, sampling policies beyond the separate top-k primitive, repetition penalties, cancellation, batching, optimized prefill, quantized execution inside Transformer layers, or Android hardware delegates.
+
+## 19. Bounded GGUF tensor loading bridge
+
+The nova-loader crate adds two connected operations:
+- inspect_gguf reads and validates the fixed header, metadata records and tensor descriptors in sequence, returning an index without loading tensor payloads.
+- load_tensor_f32 streams one previously validated tensor payload into a bounded byte buffer, decodes the supported GGML storage type through nova-quant, rejects non-finite decoded weights, and constructs a bounded row-major TensorF32.
+
+The loader enforces a maximum input-payload budget and intersects decode limits with the tensor allocator's element and byte limits before dequantization. It releases the serialized payload buffer after decoding. GGUF stores dimension zero as the fastest-varying axis, so the returned row-major tensor reverses the dimension list while preserving flattened data order.
+
+The current supported payload types are F32, F16, Q4_0, Q4_1, Q5_0, Q5_1 and Q8_0. Unsupported GGML types are rejected by the existing decoder rather than guessed. Tests cover F32 payload loading and dimension order, payload-budget rejection, and non-finite weights.
+
+This is a single-tensor loading bridge, not a complete model loader. It does not yet retain all tokenizer metadata, identify architecture-specific tensor names, assemble layer weights into TransformerLayer structures, tie embeddings/output heads, validate model-specific RoPE settings, or load a complete model into a runtime. The caller must first obtain a validated GGUF index and choose the required tensors.
