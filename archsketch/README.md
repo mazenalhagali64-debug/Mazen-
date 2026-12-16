@@ -52,7 +52,7 @@ repoatlas ./my-project --out ./docs
 - Iterative cycle detection to avoid recursive call-stack limits.
 - File-size and file-count safeguards.
 - Root `.gitignore` pattern handling for common cases; this is not a complete implementation of Git's ignore semantics.
-- CI workflow for Linux and Windows on Node.js 22 and 24.
+- Workflow templates are included under `.github/workflows/` for use if this folder is later made a standalone repository. GitHub does not automatically run workflows nested below the repository's root `.github/workflows/` directory.
 
 ## Development
 
