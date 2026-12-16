@@ -132,8 +132,8 @@ pub fn index_llama_tensors(
         .ok_or(MappingError::MissingGlobal("output_norm.weight"))?;
     if output_norm.dimensions != [hidden_size as u64] {
         return Err(MappingError::ShapeMismatch {
-            name: output_norm.name.clone(), expected: vec![hidden_size],
-            actual: output_norm.dimensions.iter().map(|&v| v as usize).collect(),
+            name: output_norm.name.clone(), expected: vec![hidden_size as u64],
+            actual: output_norm.dimensions.clone(),
         });
     }
 
@@ -180,8 +180,8 @@ pub fn index_llama_tensors(
                     {
                         return Err(MappingError::ShapeMismatch {
                             name: tensor.name.clone(),
-                            expected: vec![hidden_size, kv_width.unwrap_or(0) as usize],
-                            actual: dims.iter().map(|&v| v as usize).collect(),
+                            expected: vec![hidden_size as u64, kv_width.unwrap_or(0)],
+                            actual: dims.clone(),
                         });
                     }
                     dims.clone()
@@ -201,8 +201,8 @@ pub fn index_llama_tensors(
                     {
                         return Err(MappingError::ShapeMismatch {
                             name: tensor.name.clone(),
-                            expected: vec![hidden_size, feed_forward_size.unwrap_or(0) as usize],
-                            actual: dims.iter().map(|&v| v as usize).collect(),
+                            expected: vec![hidden_size as u64, feed_forward_size.unwrap_or(0)],
+                            actual: dims.clone(),
                         });
                     }
                     dims.clone()
@@ -217,8 +217,8 @@ pub fn index_llama_tensors(
             if dims != &expected {
                 return Err(MappingError::ShapeMismatch {
                     name: tensor.name.clone(),
-                    expected: expected.iter().map(|&v| v as usize).collect(),
-                    actual: dims.iter().map(|&v| v as usize).collect(),
+                    expected: expected.clone(),
+                    actual: dims.clone(),
                 });
             }
         }
