@@ -29,6 +29,7 @@ pub enum TokenizerError {
     InvalidTokenTypeCount { tokens: usize, token_types: usize },
     InvalidTokenType { index: usize, value: u32 },
     SpecialTokenOutOfRange { key: &'static str, id: u32, vocab_size: usize },
+    MissingByteFallbackToken { byte: u8 },
 }
 impl std::fmt::Display for TokenizerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -92,6 +93,12 @@ pub fn read_tokenizer_metadata(metadata:&GgufMetadataIndex,vocab_size:usize)->Re
         eos:optional_token_id(metadata,"tokenizer.ggml.eos_token_id",vocab_size)?,
         padding:optional_token_id(metadata,"tokenizer.ggml.padding_token_id",vocab_size)?,
     }})
+}
+
+fn byte_piece_value(piece: &str) -> Option<u8> {
+    let hex = piece.strip_prefix("<0x")?.strip_suffix('>')?;
+    if hex.len() != 2 { return None; }
+    u8::from_str_radix(hex, 16).ok()
 }
 
 pub struct UnigramTokenizer {
@@ -194,6 +201,58 @@ impl UnigramTokenizer {
         Ok(ids)
     }
 
+    /// Encodes normalized text with GGUF UTF-8 byte fallback.
+    /// Normal Viterbi spans are preserved; only an unreachable scalar falls back.
+    pub fn encode_with_byte_fallback(
+        &self,
+        input: &str,
+        token_pieces: &[String],
+        metadata: &TokenizerMetadata,
+    ) -> Result<Vec<u32>, TokenizerError> {
+        if token_pieces.len() != self.vocab_size {
+            return Err(TokenizerError::ScoreCountMismatch { tokens: self.vocab_size, scores: token_pieces.len() });
+        }
+        let Some(token_types) = metadata.token_types.as_ref() else {
+            return self.encode_normalized(input);
+        };
+        if token_types.len() != token_pieces.len() {
+            return Err(TokenizerError::InvalidTokenTypeCount { tokens: token_pieces.len(), token_types: token_types.len() });
+        }
+        let mut byte_ids: [Option<u32>; 256] = [None; 256];
+        for (id, (piece, kind)) in token_pieces.iter().zip(token_types).enumerate() {
+            if *kind == GgufTokenType::Byte {
+                if let Some(byte) = byte_piece_value(piece) {
+                    byte_ids[byte as usize].get_or_insert(id as u32);
+                }
+            }
+        }
+        let char_count = input.chars().count();
+        if char_count > MAX_INPUT_CHARS { return Err(TokenizerError::InputTooLong(char_count)); }
+        let mut output = Vec::new();
+        let mut remaining = input;
+        while !remaining.is_empty() {
+            match self.encode_normalized(remaining) {
+                Ok(ids) => { output.extend(ids); break; }
+                Err(TokenizerError::Unsegmentable { char_offset }) => {
+                    let byte_offset = remaining.char_indices().nth(char_offset)
+                        .map(|(offset, _)| offset).ok_or(TokenizerError::BrokenBacktrace)?;
+                    let (prefix, tail) = remaining.split_at(byte_offset);
+                    if !prefix.is_empty() { output.extend(self.encode_normalized(prefix)?); }
+                    let ch = tail.chars().next().ok_or(TokenizerError::BrokenBacktrace)?;
+                    let mut encoded = [0u8; 4];
+                    for byte in ch.encode_utf8(&mut encoded).as_bytes() {
+                        let id = byte_ids[*byte as usize]
+                            .ok_or(TokenizerError::MissingByteFallbackToken { byte: *byte })?;
+                        output.push(id);
+                    }
+                    remaining = &tail[ch.len_utf8()..];
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(output)
+    }
+
 /// Encodes normalized text while recognizing GGUF Control and UserDefined pieces
 /// as atomic tokens. Ordinary spans continue through the unigram Viterbi encoder.
 /// The caller remains responsible for model-specific text normalization.
@@ -243,7 +302,7 @@ pub fn encode_with_special_tokens(
         let found = specials.iter().find(|(_, piece)| input[cursor..].starts_with(piece));
         if let Some((id, piece)) = found {
             if plain_start < cursor {
-                output.extend(self.encode_normalized(&input[plain_start..cursor])?);
+                output.extend(self.encode_with_byte_fallback(&input[plain_start..cursor], token_pieces, metadata)?);
             }
             output.push(*id as u32);
             cursor += piece.len();
@@ -254,7 +313,7 @@ pub fn encode_with_special_tokens(
         }
     }
     if plain_start < input.len() {
-        output.extend(self.encode_normalized(&input[plain_start..])?);
+        output.extend(self.encode_with_byte_fallback(&input[plain_start..], token_pieces, metadata)?);
     }
     Ok(output)
 }
@@ -331,6 +390,37 @@ mod tests {
             tokenizer.encode_with_special_tokens("<s>", &pieces, &metadata),
             Err(TokenizerError::Unsegmentable { .. })
         ));
+    }
+
+    #[test]
+    fn byte_fallback_encodes_unsegmentable_utf8_scalar() {
+        let mut pieces = vec!["a".to_string()];
+        let mut kinds = vec![GgufTokenType::Normal];
+        for byte in 0u16..=255 { pieces.push(format!("<0x{:02X}>", byte)); kinds.push(GgufTokenType::Byte); }
+        let tokenizer = UnigramTokenizer::new(&pieces, &vec![0.0; pieces.len()]).unwrap();
+        let metadata = TokenizerMetadata { token_types: Some(kinds), special_tokens: SpecialTokenIds::default() };
+        let mut expected = vec![0];
+        expected.extend("é".as_bytes().iter().map(|b| 1 + *b as u32));
+        expected.push(0);
+        assert_eq!(tokenizer.encode_with_byte_fallback("aéa", &pieces, &metadata).unwrap(), expected);
+    }
+
+    #[test]
+    fn byte_fallback_reports_missing_utf8_byte_token() {
+        let pieces = vec!["a".to_string(), "<0xC3>".to_string()];
+        let tokenizer = UnigramTokenizer::new(&pieces, &[0.0, 0.0]).unwrap();
+        let metadata = TokenizerMetadata { token_types: Some(vec![GgufTokenType::Normal, GgufTokenType::Byte]), special_tokens: SpecialTokenIds::default() };
+        assert!(matches!(tokenizer.encode_with_byte_fallback("é", &pieces, &metadata), Err(TokenizerError::MissingByteFallbackToken { byte: 0xA9 })));
+    }
+
+    #[test]
+    fn byte_fallback_preserves_longer_normal_pieces() {
+        let mut pieces = vec!["ab".to_string()];
+        let mut kinds = vec![GgufTokenType::Normal];
+        for byte in 0u16..=255 { pieces.push(format!("<0x{:02X}>", byte)); kinds.push(GgufTokenType::Byte); }
+        let tokenizer = UnigramTokenizer::new(&pieces, &vec![0.0; pieces.len()]).unwrap();
+        let metadata = TokenizerMetadata { token_types: Some(kinds), special_tokens: SpecialTokenIds::default() };
+        assert_eq!(tokenizer.encode_with_byte_fallback("ab", &pieces, &metadata).unwrap(), vec![0]);
     }
 
     #[test]
