@@ -156,8 +156,8 @@ mod tests {
         assert!((x[0] - 1.0f32.cos()).abs() < 1e-6);
         assert!((x[1] - 1.0f32.sin()).abs() < 1e-6);
         assert_eq!(x[2], 7.0);
-        assert!((x[3] - 1.0f32.cos()).abs() < 1e-6);
-        assert!((x[4] - 1.0f32.sin()).abs() < 1e-6);
+        assert!((x[3] + 1.0f32.sin()).abs() < 1e-6);
+        assert!((x[4] - 1.0f32.cos()).abs() < 1e-6);
         assert_eq!(x[5], 9.0);
     }
 
