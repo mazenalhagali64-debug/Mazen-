@@ -8,6 +8,115 @@ use nova_format::GgufTensorDescriptor;
 use std::collections::BTreeMap;
 use std::fmt;
 
+use nova_format::{GgufMetadataIndex, GgufMetadataScalar, GgufMetadataValue};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MetadataConfigError {
+    Missing(&'static str),
+    WrongType(&'static str),
+    UnsupportedArchitecture(String),
+    InvalidValue(&'static str),
+    SizeOverflow,
+}
+
+/// Architecture values extracted from GGUF metadata. This is metadata only:
+/// tensor payloads and tokenizer normalization are validated separately.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LlamaMetadataConfig {
+    pub vocabulary_size: usize,
+    pub layer_count: usize,
+    pub hidden_size: usize,
+    pub attention_heads: usize,
+    pub kv_heads: usize,
+    pub head_dim: usize,
+    pub context_length: usize,
+    pub rope_freq_base: f32,
+}
+
+fn metadata_u64<'a>(
+    metadata: &'a GgufMetadataIndex,
+    key: &'static str,
+) -> Result<u64, MetadataConfigError> {
+    match metadata.values.get(key) {
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::U8(v))) => Ok(*v as u64),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::U16(v))) => Ok(*v as u64),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::U32(v))) => Ok(*v as u64),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::U64(v))) => Ok(*v),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::I8(v))) if *v > 0 => Ok(*v as u64),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::I16(v))) if *v > 0 => Ok(*v as u64),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::I32(v))) if *v > 0 => Ok(*v as u64),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::I64(v))) if *v > 0 => Ok(*v as u64),
+        None => Err(MetadataConfigError::Missing(key)),
+        _ => Err(MetadataConfigError::WrongType(key)),
+    }
+}
+
+fn metadata_f32(
+    metadata: &GgufMetadataIndex,
+    key: &'static str,
+) -> Result<f32, MetadataConfigError> {
+    match metadata.values.get(key) {
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::F32(v))) if v.is_finite() && *v > 0.0 => Ok(*v),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::F64(v))) if v.is_finite() && *v > 0.0 && *v <= f32::MAX as f64 => Ok(*v as f32),
+        None => Err(MetadataConfigError::Missing(key)),
+        _ => Err(MetadataConfigError::WrongType(key)),
+    }
+}
+
+/// Extracts the common Llama GGUF dimensions without guessing missing values.
+pub fn read_llama_metadata_config(
+    metadata: &GgufMetadataIndex,
+) -> Result<LlamaMetadataConfig, MetadataConfigError> {
+    match metadata.values.get("general.architecture") {
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::String(value))) if value == "llama" => {}
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::String(value))) =>
+            return Err(MetadataConfigError::UnsupportedArchitecture(value.clone())),
+        None => return Err(MetadataConfigError::Missing("general.architecture")),
+        _ => return Err(MetadataConfigError::WrongType("general.architecture")),
+    }
+
+    let vocabulary_size = match metadata.values.get("tokenizer.ggml.tokens") {
+        Some(GgufMetadataValue::Array { element_type: 8, values }) if !values.is_empty() => values.len(),
+        Some(GgufMetadataValue::Array { element_type: 8, .. }) => return Err(MetadataConfigError::InvalidValue("tokenizer.ggml.tokens")),
+        None => return Err(MetadataConfigError::Missing("tokenizer.ggml.tokens")),
+        _ => return Err(MetadataConfigError::WrongType("tokenizer.ggml.tokens")),
+    };
+
+    let layer_count = usize::try_from(metadata_u64(metadata, "llama.block_count")?)
+        .map_err(|_| MetadataConfigError::SizeOverflow)?;
+    let hidden_size = usize::try_from(metadata_u64(metadata, "llama.embedding_length")?)
+        .map_err(|_| MetadataConfigError::SizeOverflow)?;
+    let attention_heads = usize::try_from(metadata_u64(metadata, "llama.attention.head_count")?)
+        .map_err(|_| MetadataConfigError::SizeOverflow)?;
+    let kv_heads = match metadata.values.get("llama.attention.head_count_kv") {
+        Some(_) => usize::try_from(metadata_u64(metadata, "llama.attention.head_count_kv")?)
+            .map_err(|_| MetadataConfigError::SizeOverflow)?,
+        None => attention_heads,
+    };
+    let context_length = usize::try_from(metadata_u64(metadata, "llama.context_length")?)
+        .map_err(|_| MetadataConfigError::SizeOverflow)?;
+    let rope_freq_base = metadata_f32(metadata, "llama.rope.freq_base")?;
+
+    if layer_count == 0 || hidden_size == 0 || attention_heads == 0
+        || kv_heads == 0 || context_length == 0
+        || hidden_size % attention_heads != 0
+        || attention_heads % kv_heads != 0
+    {
+        return Err(MetadataConfigError::InvalidValue("Llama dimensions/head grouping"));
+    }
+
+    Ok(LlamaMetadataConfig {
+        vocabulary_size,
+        layer_count,
+        hidden_size,
+        attention_heads,
+        kv_heads,
+        head_dim: hidden_size / attention_heads,
+        context_length,
+        rope_freq_base,
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LayerTensorKind {
     AttentionNorm,
@@ -235,6 +344,53 @@ pub fn index_llama_tensors(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sample_metadata() -> GgufMetadataIndex {
+        use std::collections::HashMap;
+        let mut values = HashMap::new();
+        values.insert("general.architecture".into(), GgufMetadataValue::Scalar(GgufMetadataScalar::String("llama".into())));
+        values.insert("tokenizer.ggml.tokens".into(), GgufMetadataValue::Array { element_type: 8, values: vec![
+            GgufMetadataScalar::String("<unk>".into()), GgufMetadataScalar::String("a".into()),
+        ]});
+        for (key, value) in [
+            ("llama.block_count", 2u64),
+            ("llama.embedding_length", 8),
+            ("llama.attention.head_count", 2),
+            ("llama.attention.head_count_kv", 1),
+            ("llama.context_length", 128),
+        ] {
+            values.insert(key.into(), GgufMetadataValue::Scalar(GgufMetadataScalar::U64(value)));
+        }
+        values.insert("llama.rope.freq_base".into(), GgufMetadataValue::Scalar(GgufMetadataScalar::F32(10000.0)));
+        GgufMetadataIndex { values, bytes_consumed: 0 }
+    }
+
+    #[test]
+    fn extracts_llama_dimensions_from_gguf_metadata() {
+        let config = read_llama_metadata_config(&sample_metadata()).unwrap();
+        assert_eq!(config.vocabulary_size, 2);
+        assert_eq!(config.layer_count, 2);
+        assert_eq!(config.hidden_size, 8);
+        assert_eq!(config.attention_heads, 2);
+        assert_eq!(config.kv_heads, 1);
+        assert_eq!(config.head_dim, 4);
+        assert_eq!(config.context_length, 128);
+        assert_eq!(config.rope_freq_base, 10000.0);
+    }
+
+    #[test]
+    fn rejects_inconsistent_head_grouping() {
+        let mut metadata = sample_metadata();
+        metadata.values.insert("llama.attention.head_count_kv".into(), GgufMetadataValue::Scalar(GgufMetadataScalar::U64(3)));
+        assert_eq!(read_llama_metadata_config(&metadata), Err(MetadataConfigError::InvalidValue("Llama dimensions/head grouping")));
+    }
+
+    #[test]
+    fn rejects_non_llama_architecture_instead_of_guessing() {
+        let mut metadata = sample_metadata();
+        metadata.values.insert("general.architecture".into(), GgufMetadataValue::Scalar(GgufMetadataScalar::String("mistral".into())));
+        assert_eq!(read_llama_metadata_config(&metadata), Err(MetadataConfigError::UnsupportedArchitecture("mistral".into())));
+    }
 
     fn descriptor(name: &str, dimensions: &[u64]) -> GgufTensorDescriptor {
         GgufTensorDescriptor {
