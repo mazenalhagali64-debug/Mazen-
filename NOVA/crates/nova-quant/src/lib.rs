@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_type_and_zero_dimension() {
-        assert_eq!(dequantize_tensor(6, &[32], &[0; 22], limits()), Err(DequantError::UnsupportedType(6)));
+        assert_eq!(dequantize_tensor(5, &[32], &[0; 18], limits()), Err(DequantError::UnsupportedType(5)));
         assert_eq!(dequantize_tensor(0, &[0], &[], limits()), Err(DequantError::ZeroDimension));
     }
 }
