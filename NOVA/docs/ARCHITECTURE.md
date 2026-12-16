@@ -120,3 +120,10 @@ The tests cover a two-token case where RoPE changes the attention weighting, a f
 - The caller owns a separate KV cache for each layer. The block stages cache mutation on a cloned cache and commits it only after the complete block succeeds, so ordinary validation/operation errors do not append a partial token.
 
 This is a single-token F32 CPU reference block, not a complete model runtime. It does not implement prompt prefill, multi-layer orchestration, tokenizer/model loading, model-specific RoPE scaling, optimized fused kernels, quantized weight execution in the block, GPU/NPU delegates, Android integration or text generation. Cache staging currently clones the bounded cache and is correctness-oriented rather than memory/performance optimized.
+
+
+## 15. Multi-layer single-token runner
+
+`run_transformer_layers` executes a caller-supplied ordered slice of `TransformerLayer` definitions for one token. Every layer carries its own GQA layout and immutable projection/norm weights; the caller supplies a matching KV cache slice, with one cache per layer. The runner checks that the stack is non-empty and that layer/cache counts match before starting, then passes each layer's output hidden vector into the next layer.
+
+Cache updates are committed per layer, not transactionally across the entire stack. If a later layer fails, earlier layer caches may already contain the current token; the caller must reset the sequence caches before retrying. This is intentionally documented rather than hiding partial progress. The runner remains F32 CPU reference code using caller-provided weights; it does not yet load a model, process a prompt sequence, batch requests, or generate token IDs.
