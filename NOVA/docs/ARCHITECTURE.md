@@ -127,3 +127,12 @@ This is a single-token F32 CPU reference block, not a complete model runtime. It
 `run_transformer_layers` executes a caller-supplied ordered slice of `TransformerLayer` definitions for one token. Every layer carries its own GQA layout and immutable projection/norm weights; the caller supplies a matching KV cache slice, with one cache per layer. The runner checks that the stack is non-empty and that layer/cache counts match before starting, then passes each layer's output hidden vector into the next layer.
 
 Cache updates are committed per layer, not transactionally across the entire stack. If a later layer fails, earlier layer caches may already contain the current token; the caller must reset the sequence caches before retrying. This is intentionally documented rather than hiding partial progress. The runner remains F32 CPU reference code using caller-provided weights; it does not yet load a model, process a prompt sequence, batch requests, or generate token IDs.
+
+
+## 16. Sequential embedding prompt prefill
+
+`prefill_embeddings` accepts a sequence of token embeddings that have already been produced by an upstream tokenizer/embedding stage. It evaluates each embedding at its absolute position through the complete ordered layer stack, using the existing per-layer KV caches. This token-by-token causal execution is a simple correctness path: each token can attend to the prefix already stored in every layer's cache. The API returns one final hidden-state vector per input embedding.
+
+The implementation pre-validates the full position range and reserves output capacity before processing, so position overflow and output-vector reservation failure occur before cache mutation. Each token still commits cache updates layer by layer. If a model operation fails partway through the prompt, caches may contain a successfully processed prefix (and, in a multi-layer failure, partial progress for the failing token); reset all sequence caches before retrying.
+
+This is not optimized parallel prompt prefill. It does not accept raw text, tokenize, perform embedding-table lookup, load model weights, compute final vocabulary logits, sample tokens, or generate text. It remains F32 CPU reference code with caller-provided weights.
