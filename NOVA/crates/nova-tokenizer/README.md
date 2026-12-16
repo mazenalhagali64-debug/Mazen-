@@ -15,9 +15,10 @@ GGUF tokenizer metadata readers.
 
 ## Not yet implemented
 This is not yet a complete GGUF tokenizer. Model-specific normalization,
-dummy-prefix and whitespace handling, byte fallback encoding, special-token
-recognition in input text, SentencePiece BPE, GPT-2 byte-level BPE, and
+dummy-prefix and whitespace handling, byte fallback encoding, SentencePiece BPE, GPT-2 byte-level BPE, and
 architecture-specific pre-tokenization still need dedicated implementations
 and tests. The caller must currently normalize text before calling
-`encode_normalized`. Token classifications and special-token IDs are exposed
-as metadata; they are not yet applied automatically during encoding.
+`encode_normalized`. Inline special-token recognition is available through `encode_with_special_tokens`;
+Control and UserDefined pieces are matched longest-first, while ordinary spans use
+Viterbi segmentation. The caller must pass the vocabulary pieces and parsed token
+metadata. BOS/EOS insertion remains caller-controlled.
