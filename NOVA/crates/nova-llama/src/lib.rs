@@ -426,7 +426,8 @@ mod tests {
 
     #[test]
     fn rejects_metadata_tensor_shape_disagreement() {
-        let metadata = sample_metadata();
+        let mut metadata = sample_metadata();
+        metadata.values.insert("llama.block_count".into(), GgufMetadataValue::Scalar(GgufMetadataScalar::U64(1)));
         let tensors = tiny_llama();
         assert!(matches!(
             index_llama_model(&metadata, &tensors),
