@@ -27,6 +27,7 @@ NOVA does not claim to run Claude-class models on a mid-range phone. The first m
 - `crates/nova-quant/` — bounded F32/F16 decoding and GGML Q4_0, Q4_1 and Q8_0 dequantization into F32 with exact payload-length and output-memory checks.
 - `crates/nova-format/` — bounded GGUF header, metadata and tensor-descriptor validator; it validates supported tensor storage ranges and streams payload bytes.
 - `crates/nova-loader/` — bounded single-tensor GGUF payload loading, dequantization and conversion into row-major F32 tensors; it is not yet a full model importer.
+- `crates/nova-llama/` — conservative Llama-style GGUF tensor-name indexing and required-weight/shape validation; it does not yet load a complete architecture.
 - `benchmarks/README.md` — reproducible measurement plan.
 
 ## Current status
