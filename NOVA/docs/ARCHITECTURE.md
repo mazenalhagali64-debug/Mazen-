@@ -171,3 +171,9 @@ The loader enforces a maximum input-payload budget and intersects decode limits 
 The current supported payload types are F32, F16, Q4_0, Q4_1, Q5_0, Q5_1 and Q8_0. Unsupported GGML types are rejected by the existing decoder rather than guessed. Tests cover F32 payload loading and dimension order, payload-budget rejection, and non-finite weights.
 
 This is a single-tensor loading bridge, not a complete model loader. It does not yet retain all tokenizer metadata, identify architecture-specific tensor names, assemble layer weights into TransformerLayer structures, tie embeddings/output heads, validate model-specific RoPE settings, or load a complete model into a runtime. The caller must first obtain a validated GGUF index and choose the required tensors.
+
+## 20. Llama tensor-role mapping prototype
+
+The nova-llama crate indexes known Llama-style GGUF tensor names and records the descriptor index for each role: token embeddings, final output norm, optional output projection, and the nine required tensors in each transformer layer. It validates layer indices, required roles, embedding/output dimensions, hidden dimensions, matching K/V projection widths, matching FFN gate/up widths, and FFN down-projection dimensions. Missing output projection is represented as tied output embeddings; the mapper does not synthesize or load that tensor.
+
+The mapping is deliberately conservative and name-based. It does not infer attention-head counts, RoPE parameters, vocabulary tokenizer behavior, architecture variants, or quantization support. It is not yet a complete model assembler and must not be used to claim that arbitrary Llama-family GGUF files are loadable.
