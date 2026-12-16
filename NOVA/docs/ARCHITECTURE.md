@@ -109,3 +109,14 @@ The transformer crate now composes the rotary and attention primitives:
 - Runtime errors preserve whether the failure came from transformer validation or the attention/cache layer.
 
 The tests cover a two-token case where RoPE changes the attention weighting, a failed RoPE append that leaves the cache unchanged, and mismatched cache/layout rejection. This remains a one-token decode primitive: it does not yet include Q/K/V projection matrices, RMSNorm, residual connections, full prompt prefill, batching, or end-to-end text generation.
+
+
+## 14. Single-token Transformer block prototype
+
+`run_transformer_block` now composes the current CPU reference operations into one pre-norm decoder block for one token:
+- Attention RMSNorm, Q/K/V linear projections, query/key RoPE, compact GQA attention, output projection and residual addition.
+- Second RMSNorm, gate/up projections, SwiGLU (`SiLU(gate) * up`), down projection and the second residual addition.
+- Caller-supplied weights, GQA layout, token position, RoPE parameters, epsilon and tensor memory limits.
+- The caller owns a separate KV cache for each layer. The block stages cache mutation on a cloned cache and commits it only after the complete block succeeds, so ordinary validation/operation errors do not append a partial token.
+
+This is a single-token F32 CPU reference block, not a complete model runtime. It does not implement prompt prefill, multi-layer orchestration, tokenizer/model loading, model-specific RoPE scaling, optimized fused kernels, quantized weight execution in the block, GPU/NPU delegates, Android integration or text generation. Cache staging currently clones the bounded cache and is correctness-oriented rather than memory/performance optimized.
