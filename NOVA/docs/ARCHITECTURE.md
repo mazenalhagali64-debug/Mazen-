@@ -136,3 +136,13 @@ Cache updates are committed per layer, not transactionally across the entire sta
 The implementation pre-validates the full position range and reserves output capacity before processing, so position overflow and output-vector reservation failure occur before cache mutation. Each token still commits cache updates layer by layer. If a model operation fails partway through the prompt, caches may contain a successfully processed prefix (and, in a multi-layer failure, partial progress for the failing token); reset all sequence caches before retrying.
 
 This is not optimized parallel prompt prefill. It does not accept raw text, tokenize, perform embedding-table lookup, load model weights, compute final vocabulary logits, sample tokens, or generate text. It remains F32 CPU reference code with caller-provided weights.
+
+
+## 17. Vocabulary logits and token selection primitives
+
+The `nova-generation` crate adds two isolated stages:
+- `project_logits` applies a caller-supplied output matrix shaped [vocabulary, hidden] to a final hidden vector, optionally with a bias, producing one logit per vocabulary entry.
+- `greedy_token` selects the largest logit, resolving ties to the lowest token index.
+- `sample_top_k` performs numerically shifted softmax sampling over the highest top-k logits. It accepts a caller-provided uniform random value in [0, 1), so deterministic tests and the application's RNG policy remain outside the crate.
+
+These are token-selection primitives only. There is no tokenizer, stop-token handling, repetition penalty, top-p sampling, random-number generator, autoregressive generation loop, model-specific output-head loader, or end-to-end text generation yet. The caller must ensure the output weights and vocabulary ordering match the model and tokenizer.
