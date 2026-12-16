@@ -51,7 +51,7 @@ pub enum GgufHeaderError {
     MetadataBudgetExceeded,
     UnexpectedEof,
     OffsetOverflow,
-    InvalidAlignment(u32), DuplicateAlignment,
+    InvalidAlignment(u32), DuplicateAlignment, DuplicateMetadataKey,
     InvalidTensorDimensions(u32), UnsupportedTensorType(u32), DuplicateTensorName,
     DescriptorBudgetExceeded, MisalignedTensorOffset(u64),
     TensorDataOutOfBounds { end: u64, file_len: u64 },
