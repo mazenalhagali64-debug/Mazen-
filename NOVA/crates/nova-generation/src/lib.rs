@@ -13,9 +13,17 @@ pub enum GenerationError {
     InvalidTemperature,
     InvalidRandomSample,
     Operation(OpError),
+    Transformer(nova_transformer::TransformerBlockError),
+    Tensor(nova_tensor::TensorError),
 }
 impl From<OpError> for GenerationError {
     fn from(value: OpError) -> Self { Self::Operation(value) }
+}
+impl From<nova_transformer::TransformerBlockError> for GenerationError {
+    fn from(value: nova_transformer::TransformerBlockError) -> Self { Self::Transformer(value) }
+}
+impl From<nova_tensor::TensorError> for GenerationError {
+    fn from(value: nova_tensor::TensorError) -> Self { Self::Tensor(value) }
 }
 impl fmt::Display for GenerationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -108,6 +116,123 @@ fn validate_logits(logits: &TensorF32) -> Result<(), GenerationError> {
         return Err(GenerationError::NonFiniteLogit);
     }
     Ok(())
+}
+
+/// Output of one bounded greedy generation request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GenerationOutput {
+    /// Newly selected token IDs. Includes the EOS token if one was selected.
+    pub generated_token_ids: Vec<usize>,
+    /// Absolute position at which the next token would be evaluated.
+    pub next_position: usize,
+    /// True when generation stopped because the selected token matched EOS.
+    pub stopped_on_eos: bool,
+}
+
+/// Run a complete token-ID-to-token-ID greedy decode using caller-owned model data.
+///
+/// embedding_table is [vocabulary, hidden], final_norm is the final RMSNorm
+/// scale, and output_weights is [vocabulary, hidden]. Each layer owns its
+/// immutable weights; caches[i] belongs to layers[i].
+///
+/// This function does not tokenize text, load weights, create KV caches, or own
+/// an RNG. It is a bounded F32 CPU reference loop intended for correctness tests.
+pub fn generate_greedy(
+    prompt_token_ids: &[usize],
+    max_new_tokens: usize,
+    eos_token_id: Option<usize>,
+    embedding_table: &TensorF32,
+    layers: &[nova_transformer::TransformerLayer<'_>],
+    caches: &mut [nova_attention::KVCache],
+    final_norm: &TensorF32,
+    output_weights: &TensorF32,
+    output_bias: Option<&TensorF32>,
+    position_start: usize,
+    rotary_dim: usize,
+    rope_theta: f32,
+    rms_epsilon: f32,
+    limits: TensorLimits,
+) -> Result<GenerationOutput, GenerationError> {
+    use nova_ops::{embedding, rms_norm};
+
+    if prompt_token_ids.is_empty() {
+        return Err(GenerationError::Operation(OpError::ShapeMismatch));
+    }
+    if layers.is_empty() || layers.len() != caches.len() {
+        return Err(GenerationError::Transformer(
+            nova_transformer::TransformerBlockError::LayerCacheCountMismatch {
+                layers: layers.len(),
+                caches: caches.len(),
+            },
+        ));
+    }
+    if embedding_table.rank() != 2 || output_weights.rank() != 2
+        || final_norm.rank() != 1
+        || embedding_table.shape()[1] != final_norm.shape()[0]
+        || output_weights.shape()[1] != final_norm.shape()[0]
+        || embedding_table.shape()[0] != output_weights.shape()[0]
+    {
+        return Err(GenerationError::Operation(OpError::ShapeMismatch));
+    }
+    if let Some(eos) = eos_token_id {
+        if eos >= embedding_table.shape()[0] {
+            return Err(GenerationError::Operation(OpError::ShapeMismatch));
+        }
+    }
+
+    // Validate the full position range before the first cache mutation.
+    let total_positions = prompt_token_ids.len().checked_add(max_new_tokens)
+        .ok_or(GenerationError::Transformer(
+            nova_transformer::TransformerBlockError::PositionOverflow
+        ))?;
+    if total_positions > 0 {
+        position_start.checked_add(total_positions - 1)
+            .ok_or(GenerationError::Transformer(
+                nova_transformer::TransformerBlockError::PositionOverflow
+            ))?;
+    }
+
+    let mut hidden: Option<TensorF32> = None;
+    for (offset, &token_id) in prompt_token_ids.iter().enumerate() {
+        let token_embedding = embedding(embedding_table, token_id, limits)?;
+        hidden = Some(nova_transformer::run_transformer_layers(
+            &token_embedding, layers, caches, position_start + offset,
+            rotary_dim, rope_theta, rms_epsilon, limits,
+        )?);
+    }
+
+    let mut current_hidden = hidden.expect("non-empty prompt was validated");
+    let mut generated = Vec::new();
+    generated.try_reserve_exact(max_new_tokens)
+        .map_err(|_| GenerationError::Operation(OpError::AllocationFailed))?;
+    let mut stopped_on_eos = false;
+
+    for step in 0..max_new_tokens {
+        let normalized = rms_norm(&current_hidden, final_norm, rms_epsilon, limits)?;
+        let logits = project_logits(&normalized, output_weights, output_bias, limits)?;
+        let next_token = greedy_token(&logits)?;
+        generated.push(next_token);
+
+        if eos_token_id == Some(next_token) {
+            stopped_on_eos = true;
+            break;
+        }
+
+        // Process the selected token so its KV entry is ready for the next step.
+        let next_embedding = embedding(embedding_table, next_token, limits)?;
+        current_hidden = nova_transformer::run_transformer_layers(
+            &next_embedding, layers, caches,
+            position_start + prompt_token_ids.len() + step,
+            rotary_dim, rope_theta, rms_epsilon, limits,
+        )?;
+    }
+
+    let next_position = position_start + prompt_token_ids.len() + generated.len();
+    Ok(GenerationOutput {
+        generated_token_ids: generated,
+        next_position,
+        stopped_on_eos,
+    })
 }
 
 #[cfg(test)]
