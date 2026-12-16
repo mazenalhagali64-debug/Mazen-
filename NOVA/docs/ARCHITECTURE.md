@@ -99,3 +99,13 @@ The `nova-transformer` crate currently provides:
 - A causal-position predicate that rejects attention to future key positions.
 
 These are isolated, unit-tested CPU reference primitives. They are not yet connected to projection weights, the existing KV cache, a complete attention layer, prompt prefill, or token generation. RoPE convention and theta must be matched to each imported model's metadata; model-specific variants such as scaled RoPE are not implemented here.
+
+
+## 13. RoPE-to-GQA cache path
+
+The transformer crate now composes the rotary and attention primitives:
+- `append_rotated_kv` validates that a cache matches the GQA KV-head layout, copies one token's key vector with fallible reservation, applies RoPE to keys only, and appends the rotated keys with unchanged values.
+- `attend_gqa` validates the cache layout and invokes compact grouped-query attention. Several query heads reuse the same KV head without expanding or duplicating the cache.
+- Runtime errors preserve whether the failure came from transformer validation or the attention/cache layer.
+
+The tests cover a two-token case where RoPE changes the attention weighting, a failed RoPE append that leaves the cache unchanged, and mismatched cache/layout rejection. This remains a one-token decode primitive: it does not yet include Q/K/V projection matrices, RMSNorm, residual connections, full prompt prefill, batching, or end-to-end text generation.
