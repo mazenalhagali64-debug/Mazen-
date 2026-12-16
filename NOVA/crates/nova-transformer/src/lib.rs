@@ -269,12 +269,59 @@ pub fn run_transformer_layers(
     Ok(hidden)
 }
 
+/// Process a prompt represented by already-computed token embeddings.
+/// Tokens are evaluated sequentially through the full layer stack, preserving
+/// causal semantics and one KV cache per layer. This is a correctness-first
+/// prefill path, not parallel/optimized prompt prefill; it does not tokenize text
+/// or perform token embedding lookup. If execution fails after earlier tokens,
+/// caches contain that completed prefix and must be reset before retrying.
+pub fn prefill_embeddings(
+    embeddings: &[nova_tensor::TensorF32],
+    layers: &[TransformerLayer<'_>],
+    caches: &mut [nova_attention::KVCache],
+    position_start: usize,
+    rotary_dim: usize,
+    theta: f32,
+    epsilon: f32,
+    limits: nova_tensor::TensorLimits,
+) -> Result<Vec<nova_tensor::TensorF32>, TransformerBlockError> {
+    if layers.is_empty() {
+        return Err(TransformerBlockError::EmptyModel);
+    }
+    if layers.len() != caches.len() {
+        return Err(TransformerBlockError::LayerCacheCountMismatch {
+            layers: layers.len(),
+            caches: caches.len(),
+        });
+    }
+
+    // Validate the entire position range before mutating any cache.
+    if !embeddings.is_empty() {
+        position_start.checked_add(embeddings.len() - 1)
+            .ok_or(TransformerBlockError::PositionOverflow)?;
+    }
+
+    let mut outputs = Vec::new();
+    outputs.try_reserve_exact(embeddings.len())
+        .map_err(|_| TransformerBlockError::AllocationFailed)?;
+
+    for (index, embedding) in embeddings.iter().enumerate() {
+        let position = position_start + index;
+        let output = run_transformer_layers(
+            embedding, layers, caches, position, rotary_dim, theta, epsilon, limits,
+        )?;
+        outputs.push(output);
+    }
+    Ok(outputs)
+}
+
 /// Errors returned by the composed reference Transformer block.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransformerBlockError {
     InvalidInput,
     EmptyModel,
     LayerCacheCountMismatch { layers: usize, caches: usize },
+    PositionOverflow,
     ShapeMismatch,
     AllocationFailed,
     NonFiniteOutput,
@@ -457,6 +504,59 @@ mod tests {
         assert!(output.as_slice().iter().all(|v| v.is_finite()));
         assert_eq!(caches[0].len(), 1);
         assert_eq!(caches[1].len(), 1);
+    }
+
+    #[test]
+    fn prefill_processes_all_embeddings_and_advances_each_layer_cache() {
+        let id = TensorF32::from_vec(&[2, 2], vec![1., 0., 0., 1.], limits()).unwrap();
+        let norm = TensorF32::from_vec(&[2], vec![1., 1.], limits()).unwrap();
+        let layer_weights = || TransformerBlockWeights {
+            attention_norm: &norm, query: &id, key: &id, value: &id,
+            attention_output: &id, feed_forward_norm: &norm,
+            feed_forward_gate: &id, feed_forward_up: &id, feed_forward_down: &id,
+        };
+        let layers = [
+            TransformerLayer { weights: layer_weights(), layout: GqaLayout::new(1, 1, 2).unwrap() },
+            TransformerLayer { weights: layer_weights(), layout: GqaLayout::new(1, 1, 2).unwrap() },
+        ];
+        let embeddings = [
+            TensorF32::from_vec(&[2], vec![0.5, -0.25], limits()).unwrap(),
+            TensorF32::from_vec(&[2], vec![0.25, 0.75], limits()).unwrap(),
+        ];
+        let mut caches = [
+            nova_attention::KVCache::new(1, 2, 4, 128).unwrap(),
+            nova_attention::KVCache::new(1, 2, 4, 128).unwrap(),
+        ];
+        let outputs = prefill_embeddings(&embeddings, &layers, &mut caches,
+            7, 2, 10_000., 1e-5, limits()).unwrap();
+        assert_eq!(outputs.len(), 2);
+        assert!(outputs.iter().all(|output| output.shape() == [2]
+            && output.as_slice().iter().all(|v| v.is_finite())));
+        assert_eq!(caches[0].len(), 2);
+        assert_eq!(caches[1].len(), 2);
+    }
+
+    #[test]
+    fn prefill_rejects_position_overflow_before_cache_mutation() {
+        let id = TensorF32::from_vec(&[2, 2], vec![1., 0., 0., 1.], limits()).unwrap();
+        let norm = TensorF32::from_vec(&[2], vec![1., 1.], limits()).unwrap();
+        let layers = [TransformerLayer {
+            weights: TransformerBlockWeights {
+                attention_norm: &norm, query: &id, key: &id, value: &id,
+                attention_output: &id, feed_forward_norm: &norm,
+                feed_forward_gate: &id, feed_forward_up: &id, feed_forward_down: &id,
+            },
+            layout: GqaLayout::new(1, 1, 2).unwrap(),
+        }];
+        let embeddings = [
+            TensorF32::from_vec(&[2], vec![0.5, -0.25], limits()).unwrap(),
+            TensorF32::from_vec(&[2], vec![0.25, 0.75], limits()).unwrap(),
+        ];
+        let mut caches = [nova_attention::KVCache::new(1, 2, 4, 128).unwrap()];
+        assert_eq!(prefill_embeddings(&embeddings, &layers, &mut caches,
+            usize::MAX, 2, 10_000., 1e-5, limits()).unwrap_err(),
+            TransformerBlockError::PositionOverflow);
+        assert_eq!(caches[0].len(), 0);
     }
 
     #[test]
