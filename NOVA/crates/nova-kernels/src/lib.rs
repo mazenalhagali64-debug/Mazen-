@@ -81,6 +81,17 @@ mod tests {
     }
 
     #[test]
+    fn multiplies_a_dequantized_q4_1_weight_tensor() {
+        let mut payload = vec![0x00, 0x38, 0x00, 0x3c]; // d=0.5, m=1
+        payload.extend(std::iter::repeat(0x21).take(16));
+        let weights = nova_quant::dequantize_tensor(
+            3, &[32], &payload, nova_quant::DecodeLimits::default(),
+        ).unwrap();
+        let input = vec![1.0_f32; 32];
+        let output = matmul_f32(&input, &weights, 1, 32, 1).unwrap();
+        assert_eq!(output, vec![56.0]);
+    }
+    #[test]
     fn supports_zero_sized_dimensions() {
         assert_eq!(matmul_f32(&[], &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 0, 3, 2).unwrap(), Vec::<f32>::new());
     }
