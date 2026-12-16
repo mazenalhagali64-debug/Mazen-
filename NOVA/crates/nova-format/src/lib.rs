@@ -78,6 +78,7 @@ impl fmt::Display for GgufHeaderError {
             Self::OffsetOverflow => write!(f, "GGUF metadata offset arithmetic overflow"),
             Self::InvalidAlignment(v) => write!(f, "invalid GGUF alignment: {v}"),
             Self::DuplicateAlignment => write!(f, "duplicate general.alignment metadata key"),
+            Self::DuplicateMetadataKey => write!(f, "duplicate GGUF metadata key"),
             Self::InvalidTensorDimensions(v) => write!(f, "invalid GGUF tensor dimension count: {v}"),
             Self::UnsupportedTensorType(v) => write!(f, "unsupported GGUF tensor type: {v}"),
             Self::DuplicateTensorName => write!(f, "duplicate GGUF tensor name"),
@@ -567,4 +568,94 @@ mod tensor_stream_tests {
     let descriptor=GgufTensorDescriptor{name:"short".into(),dimensions:vec![8],ggml_type:0,relative_offset:0,byte_len:32,absolute_data_start:96};
     assert!(matches!(stream_gguf_tensor(&mut input,&header,&descriptor,&mut Vec::new()),Err(GgufHeaderError::UnexpectedEof)));
  }
+}
+
+
+/// Typed GGUF metadata retained for model configuration and tokenizer setup.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GgufMetadataScalar {
+    U8(u8), I8(i8), U16(u16), I16(i16), U32(u32), I32(i32),
+    F32(f32), Bool(bool), String(String), U64(u64), I64(i64), F64(f64),
+}
+#[derive(Debug, Clone, PartialEq)]
+pub enum GgufMetadataValue {
+    Scalar(GgufMetadataScalar),
+    Array { element_type: u32, values: Vec<GgufMetadataScalar> },
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct GgufMetadataIndex {
+    pub values: std::collections::HashMap<String, GgufMetadataValue>,
+    pub bytes_consumed: u64,
+}
+fn read_metadata_scalar<R: Read + Seek>(r: &mut BoundedReader<'_, R>, ty: u32) -> Result<GgufMetadataScalar, GgufHeaderError> {
+    Ok(match ty {
+        0 => GgufMetadataScalar::U8(r.read::<1>()?[0]),
+        1 => GgufMetadataScalar::I8(r.read::<1>()?[0] as i8),
+        2 => GgufMetadataScalar::U16(u16::from_le_bytes(r.read::<2>()?)),
+        3 => GgufMetadataScalar::I16(i16::from_le_bytes(r.read::<2>()?)),
+        4 => GgufMetadataScalar::U32(r.read_u32()?),
+        5 => GgufMetadataScalar::I32(i32::from_le_bytes(r.read::<4>()?)),
+        6 => GgufMetadataScalar::F32(f32::from_bits(r.read_u32()?)),
+        7 => { let v=r.read::<1>()?[0]; if v>1 { return Err(GgufHeaderError::InvalidBoolean(v)); } GgufMetadataScalar::Bool(v!=0) },
+        8 => GgufMetadataScalar::String(r.read_string()?),
+        10 => GgufMetadataScalar::U64(r.read_u64()?),
+        11 => GgufMetadataScalar::I64(i64::from_le_bytes(r.read::<8>()?)),
+        12 => GgufMetadataScalar::F64(f64::from_bits(r.read_u64()?)),
+        9 => return Err(GgufHeaderError::NestedArray),
+        other => return Err(GgufHeaderError::InvalidMetadataType(other)),
+    })
+}
+/// Reads and retains metadata values and arrays; reader ends at tensor descriptors.
+/// Enforces the same 16 MiB metadata byte budget and per-array item limit.
+pub fn read_gguf_metadata_index<R: Read + Seek>(reader: &mut R, header: &GgufHeader) -> Result<GgufMetadataIndex, GgufHeaderError> {
+    let mut r=BoundedReader::new(reader,header.file_len)?;
+    let mut values=std::collections::HashMap::new();
+    for _ in 0..header.metadata_count {
+        let key=r.read_string()?;
+        if values.contains_key(&key) { return Err(GgufHeaderError::DuplicateMetadataKey); }
+        let ty=r.read_u32()?;
+        let value=if ty==9 {
+            let item_ty=r.read_u32()?;
+            if item_ty==9 { return Err(GgufHeaderError::NestedArray); }
+            if item_ty>12 { return Err(GgufHeaderError::InvalidMetadataType(item_ty)); }
+            let count=r.read_u64()?;
+            if count>MAX_ARRAY_ITEMS { return Err(GgufHeaderError::ArrayTooLong(count)); }
+            let mut items=Vec::with_capacity(count as usize);
+            for _ in 0..count { items.push(read_metadata_scalar(&mut r,item_ty)?); }
+            GgufMetadataValue::Array { element_type:item_ty, values:items }
+        } else {
+            GgufMetadataValue::Scalar(read_metadata_scalar(&mut r,ty)?)
+        };
+        values.insert(key,value);
+    }
+    let end=r.reader.stream_position()?;
+    let bytes_consumed=end.checked_sub(r.metadata_start).ok_or(GgufHeaderError::OffsetOverflow)?;
+    Ok(GgufMetadataIndex { values, bytes_consumed })
+}
+#[cfg(test)]
+mod retained_metadata_tests {
+    use super::*;
+    use std::io::Cursor;
+    fn push_string(b:&mut Vec<u8>,s:&[u8]) { b.extend_from_slice(&(s.len() as u64).to_le_bytes()); b.extend_from_slice(s); }
+    #[test]
+    fn retains_architecture_and_tokenizer_token_array() {
+        let mut b=Vec::new(); b.extend_from_slice(b"GGUF"); b.extend_from_slice(&3u32.to_le_bytes());
+        b.extend_from_slice(&0u64.to_le_bytes()); b.extend_from_slice(&2u64.to_le_bytes());
+        push_string(&mut b,b"general.architecture"); b.extend_from_slice(&8u32.to_le_bytes()); push_string(&mut b,b"llama");
+        push_string(&mut b,b"tokenizer.ggml.tokens"); b.extend_from_slice(&9u32.to_le_bytes());
+        b.extend_from_slice(&8u32.to_le_bytes()); b.extend_from_slice(&2u64.to_le_bytes());
+        push_string(&mut b,b"<unk>"); push_string(&mut b,b"a");
+        let mut c=Cursor::new(b); let h=read_gguf_header(&mut c).unwrap();
+        let m=read_gguf_metadata_index(&mut c,&h).unwrap();
+        assert_eq!(m.values.get("general.architecture"),Some(&GgufMetadataValue::Scalar(GgufMetadataScalar::String("llama".into()))));
+        assert_eq!(m.values.get("tokenizer.ggml.tokens"),Some(&GgufMetadataValue::Array{element_type:8,values:vec![GgufMetadataScalar::String("<unk>".into()),GgufMetadataScalar::String("a".into())]}));
+    }
+    #[test]
+    fn rejects_duplicate_keys() {
+        let mut b=Vec::new(); b.extend_from_slice(b"GGUF"); b.extend_from_slice(&3u32.to_le_bytes());
+        b.extend_from_slice(&0u64.to_le_bytes()); b.extend_from_slice(&2u64.to_le_bytes());
+        for _ in 0..2 { push_string(&mut b,b"x"); b.extend_from_slice(&4u32.to_le_bytes()); b.extend_from_slice(&1u32.to_le_bytes()); }
+        let mut c=Cursor::new(b); let h=read_gguf_header(&mut c).unwrap();
+        assert!(matches!(read_gguf_metadata_index(&mut c,&h),Err(GgufHeaderError::DuplicateMetadataKey)));
+    }
 }
