@@ -13,6 +13,7 @@ pub enum AttentionError {
     ShapeMismatch,
     SizeOverflow,
     AllocationFailed,
+    NonFiniteValue,
     Tensor(TensorError),
 }
 impl fmt::Display for AttentionError {
@@ -23,6 +24,7 @@ impl fmt::Display for AttentionError {
             Self::ShapeMismatch => write!(f, "query, key, value or cache dimensions do not match"),
             Self::SizeOverflow => write!(f, "KV cache size calculation overflowed"),
             Self::AllocationFailed => write!(f, "unable to reserve KV cache or attention memory"),
+            Self::NonFiniteValue => write!(f, "attention inputs must contain only finite values"),
             Self::Tensor(e) => write!(f, "tensor error: {e}"),
         }
     }
@@ -83,6 +85,9 @@ impl KVCache {
         if keys.len() != self.heads * self.head_dim || values.len() != keys.len() {
             return Err(AttentionError::ShapeMismatch);
         }
+        if keys.iter().chain(values.iter()).any(|v| !v.is_finite()) {
+            return Err(AttentionError::NonFiniteValue);
+        }
         if self.len == self.capacity {
             return Err(AttentionError::CapacityExceeded { capacity: self.capacity });
         }
@@ -113,12 +118,14 @@ impl KVCache {
         if query.len() != expected || self.len == 0 {
             return Err(AttentionError::ShapeMismatch);
         }
-        let output_elements = expected;
-        let mut output = Vec::new();
-        output.try_reserve_exact(output_elements).map_err(|_| AttentionError::AllocationFailed)?;
+        // TensorF32 validates the caller's output budget before allocating.
+        let mut output = TensorF32::zeros(&[self.heads, self.head_dim], limits)?;
         let mut scores = Vec::new();
         scores.try_reserve_exact(self.len).map_err(|_| AttentionError::AllocationFailed)?;
 
+        if query.iter().any(|v| !v.is_finite()) {
+            return Err(AttentionError::NonFiniteValue);
+        }
         let scale = (self.head_dim as f32).sqrt().recip();
         for head in 0..self.heads {
             scores.clear();
@@ -139,16 +146,16 @@ impl KVCache {
             if !denominator.is_finite() || denominator <= 0.0 {
                 return Err(AttentionError::ShapeMismatch);
             }
-            let mut head_output = vec![0.0f32; self.head_dim];
+            let start = head * self.head_dim;
+            let head_output = &mut output.as_mut_slice()[start..start + self.head_dim];
             for (token, &weight) in scores.iter().enumerate() {
                 let probability = weight / denominator;
                 for (out, &v) in head_output.iter_mut().zip(self.value(token, head)) {
                     *out += probability * v;
                 }
             }
-            output.extend_from_slice(&head_output);
         }
-        Ok(TensorF32::from_vec(&[self.heads, self.head_dim], output, limits)?)
+        Ok(output)
     }
 }
 
