@@ -20,7 +20,7 @@ NOVA does not claim to run Claude-class models on a mid-range phone. The first m
 - `crates/nova-tensor/` — owned row-major F32 tensor buffers with checked shapes, fallible allocation and caller-defined element/byte limits.
 - `crates/nova-ops/` — Linear (W*x+b), Embedding, RMSNorm, SiLU and residual-add reference operations, including a quantized-decode-to-tensor-to-Linear integration test.
 - `crates/nova-attention/` — bounded F32 KV cache with append-only token storage, standard multi-head attention, and GQA attention where multiple query heads share compact KV heads.
-- `crates/nova-transformer/` — validated adjacent-pair RoPE, GQA/MQA head mapping, a bridge from validated GQA layouts to compact KV-cache attention, and causal-position predicate primitives; not yet a complete Transformer block.
+- `crates/nova-transformer/` — validated adjacent-pair RoPE, GQA/MQA head mapping, RoPE-aware KV append, compact GQA KV-cache attention, and causal-position predicate primitives; not yet a complete Transformer block.
 - `crates/nova-memory/` — checked tensor/KV-cache sizing plus bounded reservations (metadata only).
 - `crates/nova-model/` — model-manifest metadata validation and minimum weights + KV-cache memory estimates (no model files loaded).
 - `crates/nova-quant/` — bounded F32/F16 decoding and GGML Q4_0, Q4_1 and Q8_0 dequantization into F32 with exact payload-length and output-memory checks.
