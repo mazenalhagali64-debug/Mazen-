@@ -1,5 +1,5 @@
-//! Bounded vocabulary-logit projection and token-selection primitives.
-//! This crate does not own a tokenizer, model loader, RNG, or generation loop.
+//! Bounded vocabulary-logit projection, token selection and autoregressive decode.
+//! This crate does not own a tokenizer, model loader, or RNG.
 
 use nova_ops::{linear, OpError};
 use nova_tensor::{TensorF32, TensorLimits};
