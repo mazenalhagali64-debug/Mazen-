@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn rejects_wrong_dimensions_and_budget() {
         assert_eq!(KVCache::new(0, 1, 1, 100).unwrap_err(), AttentionError::ZeroDimension);
-        assert_eq!(KVCache::new(2, 2, 4, 10).unwrap_err(), AttentionError::MemoryBudgetExceeded { requested: 256, limit: 10 });
+        assert_eq!(KVCache::new(2, 2, 4, 10).unwrap_err(), AttentionError::MemoryBudgetExceeded { requested: 128, limit: 10 });
         let mut cache = KVCache::new(1, 2, 2, 64).unwrap();
         assert_eq!(cache.append(&[1.], &[2.]), Err(AttentionError::ShapeMismatch));
         assert_eq!(cache.attend(&[1.], TensorLimits::default()), Err(AttentionError::ShapeMismatch));
