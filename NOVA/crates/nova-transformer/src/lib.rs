@@ -121,6 +121,48 @@ pub fn attend_gqa(
     cache.attend_gqa(query, layout.query_heads(), limits)
 }
 
+/// Errors while composing RoPE, a compact KV cache, and GQA attention.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransformerRuntimeError {
+    Transformer(TransformerError),
+    Attention(nova_attention::AttentionError),
+}
+impl From<TransformerError> for TransformerRuntimeError {
+    fn from(value: TransformerError) -> Self { Self::Transformer(value) }
+}
+impl From<nova_attention::AttentionError> for TransformerRuntimeError {
+    fn from(value: nova_attention::AttentionError) -> Self { Self::Attention(value) }
+}
+
+/// Rotate one token's KV keys with RoPE, then append keys and unmodified values.
+/// The cache must contain exactly the KV heads described by the GQA layout.
+/// A failed validation or rotation leaves the cache unchanged.
+pub fn append_rotated_kv(
+    cache: &mut nova_attention::KVCache,
+    keys: &[f32],
+    values: &[f32],
+    position: usize,
+    layout: GqaLayout,
+    rotary_dim: usize,
+    theta: f32,
+) -> Result<(), TransformerRuntimeError> {
+    if cache.heads() != layout.kv_heads() || cache.head_dim() != layout.head_dim() {
+        return Err(TransformerRuntimeError::Attention(nova_attention::AttentionError::ShapeMismatch));
+    }
+    let expected = layout.kv_heads().checked_mul(layout.head_dim())
+        .ok_or(TransformerError::SizeOverflow)?;
+    if keys.len() != expected || values.len() != expected {
+        return Err(TransformerRuntimeError::Attention(nova_attention::AttentionError::ShapeMismatch));
+    }
+    let mut rotated_keys = Vec::new();
+    rotated_keys.try_reserve_exact(keys.len())
+        .map_err(|_| TransformerRuntimeError::Attention(nova_attention::AttentionError::AllocationFailed))?;
+    rotated_keys.extend_from_slice(keys);
+    apply_rope(&mut rotated_keys, layout.kv_heads(), layout.head_dim(), position, rotary_dim, theta)?;
+    cache.append(&rotated_keys, values)?;
+    Ok(())
+}
+
 /// A query may attend to its own or earlier key positions, never future keys.
 pub fn causal_attention_allowed(query_position: usize, key_position: usize) -> bool {
     key_position <= query_position
@@ -186,6 +228,30 @@ mod tests {
     #[test]
     fn rejects_non_finite_rope_values() {
         assert_eq!(apply_rope(&mut [f32::NAN, 0.0], 1, 2, 0, 2, 10_000.0), Err(TransformerError::NonFiniteInput));
+    }
+
+    #[test]
+    fn rotated_kv_append_then_gqa_attention_uses_rotated_keys() {
+        let layout = GqaLayout::new(1, 1, 2).unwrap();
+        let mut cache = nova_attention::KVCache::new(1, 2, 2, 64).unwrap();
+        append_rotated_kv(&mut cache, &[1., 0.], &[10., 0.], 0, layout, 2, 10_000.0).unwrap();
+        append_rotated_kv(&mut cache, &[1., 0.], &[0., 20.], 1, layout, 2, 10_000.0).unwrap();
+        let output = attend_gqa(&cache, &[1., 0.], layout, nova_tensor::TensorLimits::default()).unwrap();
+        let first_score = 1.0f32 / 2.0f32.sqrt();
+        let second_score = 1.0f32.cos() / 2.0f32.sqrt();
+        let first_weight = first_score.exp() / (first_score.exp() + second_score.exp());
+        let second_weight = 1.0 - first_weight;
+        assert!((output.as_slice()[0] - 10.0 * first_weight).abs() < 1e-5);
+        assert!((output.as_slice()[1] - 20.0 * second_weight).abs() < 1e-5);
+    }
+
+    #[test]
+    fn failed_rope_does_not_append_to_cache() {
+        let layout = GqaLayout::new(1, 1, 2).unwrap();
+        let mut cache = nova_attention::KVCache::new(1, 2, 2, 64).unwrap();
+        let result = append_rotated_kv(&mut cache, &[1., 0.], &[1., 0.], 0, layout, 3, 10_000.0);
+        assert!(matches!(result, Err(TransformerRuntimeError::Transformer(TransformerError::InvalidRotaryDimension { .. }))));
+        assert_eq!(cache.len(), 0);
     }
 
     #[test]
