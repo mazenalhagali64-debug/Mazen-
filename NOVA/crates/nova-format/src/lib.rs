@@ -1,7 +1,7 @@
-//! Bounded GGUF header and metadata validator prototype.
+//! Bounded GGUF header, metadata and tensor-descriptor validator prototype.
 //!
-//! Reads the fixed header and validates metadata records. Tensor descriptors,
-//! alignment, offsets, and weight data are intentionally not parsed yet.
+//! Validates tensor storage ranges and offers fixed-buffer payload streaming;
+//! model-specific tensor mapping and full model loading live in later crates.
 
 use std::fmt;
 use std::io::{self, Read, Seek, SeekFrom};
