@@ -107,6 +107,20 @@ pub fn apply_rope(
     Ok(())
 }
 
+/// Run GQA using a KV cache and a validated head layout.
+/// The cache must have exactly the layout's KV head count and head dimension.
+pub fn attend_gqa(
+    cache: &nova_attention::KVCache,
+    query: &[f32],
+    layout: GqaLayout,
+    limits: nova_tensor::TensorLimits,
+) -> Result<nova_tensor::TensorF32, nova_attention::AttentionError> {
+    if cache.heads() != layout.kv_heads() || cache.head_dim() != layout.head_dim() {
+        return Err(nova_attention::AttentionError::ShapeMismatch);
+    }
+    cache.attend_gqa(query, layout.query_heads(), limits)
+}
+
 /// A query may attend to its own or earlier key positions, never future keys.
 pub fn causal_attention_allowed(query_position: usize, key_position: usize) -> bool {
     key_position <= query_position
@@ -172,6 +186,22 @@ mod tests {
     #[test]
     fn rejects_non_finite_rope_values() {
         assert_eq!(apply_rope(&mut [f32::NAN, 0.0], 1, 2, 0, 2, 10_000.0), Err(TransformerError::NonFiniteInput));
+    }
+
+    #[test]
+    fn validated_gqa_layout_runs_against_compact_kv_cache() {
+        let layout = GqaLayout::new(4, 2, 1).unwrap();
+        let mut cache = nova_attention::KVCache::new(2, 1, 1, 16).unwrap();
+        cache.append(&[1., 2.], &[10., 20.]).unwrap();
+        let output = attend_gqa(&cache, &[0.; 4], layout, nova_tensor::TensorLimits::default()).unwrap();
+        assert_eq!(output.as_slice(), &[10., 10., 20., 20.]);
+    }
+
+    #[test]
+    fn gqa_layout_rejects_mismatched_cache() {
+        let layout = GqaLayout::new(4, 2, 2).unwrap();
+        let cache = nova_attention::KVCache::new(1, 2, 1, 16).unwrap();
+        assert_eq!(attend_gqa(&cache, &[0.; 8], layout, nova_tensor::TensorLimits::default()), Err(nova_attention::AttentionError::ShapeMismatch));
     }
 
     #[test]
