@@ -26,6 +26,9 @@ pub enum TokenizerError {
     InputTooLong(usize),
     Unsegmentable { char_offset: usize },
     BrokenBacktrace,
+    InvalidTokenTypeCount { tokens: usize, token_types: usize },
+    InvalidTokenType { index: usize, value: u32 },
+    SpecialTokenOutOfRange { key: &'static str, id: u32, vocab_size: usize },
 }
 impl std::fmt::Display for TokenizerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -44,6 +47,53 @@ struct Step {
     previous: usize,
     token_id: u32,
 }
+
+/// GGUF token type values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GgufTokenType { Normal, Unknown, Control, UserDefined, Unused, Byte }
+impl TryFrom<u32> for GgufTokenType {
+    type Error = u32;
+    fn try_from(v:u32)->Result<Self,u32>{match v{1=>Ok(Self::Normal),2=>Ok(Self::Unknown),3=>Ok(Self::Control),4=>Ok(Self::UserDefined),5=>Ok(Self::Unused),6=>Ok(Self::Byte),x=>Err(x)}}
+}
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SpecialTokenIds { pub unknown:Option<u32>, pub bos:Option<u32>, pub eos:Option<u32>, pub padding:Option<u32> }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenizerMetadata { pub token_types:Option<Vec<GgufTokenType>>, pub special_tokens:SpecialTokenIds }
+
+fn optional_token_id(metadata:&GgufMetadataIndex,key:&'static str,vocab_size:usize)->Result<Option<u32>,TokenizerError>{
+    let id=match metadata.values.get(key){
+        None=>return Ok(None),
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::U32(v)))=>*v,
+        Some(GgufMetadataValue::Scalar(GgufMetadataScalar::U64(v)))=>u32::try_from(*v).map_err(|_|TokenizerError::SpecialTokenOutOfRange{key,id:u32::MAX,vocab_size})?,
+        Some(_)=>return Err(TokenizerError::WrongMetadataType(key)),
+    };
+    if id as usize>=vocab_size{return Err(TokenizerError::SpecialTokenOutOfRange{key,id,vocab_size});}
+    Ok(Some(id))
+}
+
+/// Reads optional token classifications and standard special-token IDs from GGUF.
+pub fn read_tokenizer_metadata(metadata:&GgufMetadataIndex,vocab_size:usize)->Result<TokenizerMetadata,TokenizerError>{
+    let token_types=match metadata.values.get("tokenizer.ggml.token_type"){
+        None=>None,
+        Some(GgufMetadataValue::Array{element_type:4,values})=>{
+            if values.len()!=vocab_size{return Err(TokenizerError::InvalidTokenTypeCount{tokens:vocab_size,token_types:values.len()});}
+            let mut out=Vec::with_capacity(values.len());
+            for (index,value) in values.iter().enumerate(){
+                let raw=match value{GgufMetadataScalar::U32(v)=>*v,_=>return Err(TokenizerError::WrongMetadataType("tokenizer.ggml.token_type"))};
+                out.push(GgufTokenType::try_from(raw).map_err(|value|TokenizerError::InvalidTokenType{index,value})?);
+            }
+            Some(out)
+        },
+        Some(_)=>return Err(TokenizerError::WrongMetadataType("tokenizer.ggml.token_type")),
+    };
+    Ok(TokenizerMetadata{token_types,special_tokens:SpecialTokenIds{
+        unknown:optional_token_id(metadata,"tokenizer.ggml.unknown_token_id",vocab_size)?,
+        bos:optional_token_id(metadata,"tokenizer.ggml.bos_token_id",vocab_size)?,
+        eos:optional_token_id(metadata,"tokenizer.ggml.eos_token_id",vocab_size)?,
+        padding:optional_token_id(metadata,"tokenizer.ggml.padding_token_id",vocab_size)?,
+    }})
+}
+
 pub struct UnigramTokenizer {
     trie: Vec<TrieNode>,
     vocab_size: usize,
@@ -148,6 +198,36 @@ impl UnigramTokenizer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_token_types_and_special_token_ids() {
+        use std::collections::HashMap;
+        let mut values=HashMap::new();
+        values.insert("tokenizer.ggml.token_type".into(),GgufMetadataValue::Array{element_type:4,values:vec![GgufMetadataScalar::U32(1),GgufMetadataScalar::U32(3),GgufMetadataScalar::U32(6)]});
+        values.insert("tokenizer.ggml.bos_token_id".into(),GgufMetadataValue::Scalar(GgufMetadataScalar::U32(1)));
+        values.insert("tokenizer.ggml.eos_token_id".into(),GgufMetadataValue::Scalar(GgufMetadataScalar::U32(2)));
+        let metadata=GgufMetadataIndex{values,bytes_consumed:0};
+        let parsed=read_tokenizer_metadata(&metadata,3).unwrap();
+        assert_eq!(parsed.token_types,Some(vec![GgufTokenType::Normal,GgufTokenType::Control,GgufTokenType::Byte]));
+        assert_eq!(parsed.special_tokens.bos,Some(1));
+        assert_eq!(parsed.special_tokens.eos,Some(2));
+    }
+    #[test]
+    fn rejects_special_token_outside_vocab() {
+        use std::collections::HashMap;
+        let mut values=HashMap::new();
+        values.insert("tokenizer.ggml.eos_token_id".into(),GgufMetadataValue::Scalar(GgufMetadataScalar::U32(4)));
+        let metadata=GgufMetadataIndex{values,bytes_consumed:0};
+        assert!(matches!(read_tokenizer_metadata(&metadata,3),Err(TokenizerError::SpecialTokenOutOfRange{id:4,..})));
+    }
+    #[test]
+    fn rejects_token_type_count_mismatch() {
+        use std::collections::HashMap;
+        let mut values=HashMap::new();
+        values.insert("tokenizer.ggml.token_type".into(),GgufMetadataValue::Array{element_type:4,values:vec![GgufMetadataScalar::U32(1)]});
+        let metadata=GgufMetadataIndex{values,bytes_consumed:0};
+        assert!(matches!(read_tokenizer_metadata(&metadata,2),Err(TokenizerError::InvalidTokenTypeCount{tokens:2,token_types:1})));
+    }
     #[test]
     fn viterbi_chooses_highest_scoring_segmentation() {
         let tokens=vec!["ab".into(),"a".into(),"b".into()];
