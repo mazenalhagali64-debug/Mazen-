@@ -277,7 +277,8 @@ mod tests {
         block.extend_from_slice(&[0xff, 0xff, 0xff, 0xff]); // set all fifth bits
         block.extend(std::iter::repeat(0x10).take(16));
         let got = dequantize_tensor(7, &[32], &block, limits()).unwrap();
-        assert!(got.iter().all(|&v| v == 9.0));
+        assert!(got[..16].iter().all(|&v| v == 9.0));
+        assert!(got[16..].iter().all(|&v| v == 9.5));
     }
     #[test]
     fn rejects_wrong_payload_length() {
