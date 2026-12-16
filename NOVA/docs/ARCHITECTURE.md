@@ -146,3 +146,16 @@ The `nova-generation` crate adds two isolated stages:
 - `sample_top_k` performs numerically shifted softmax sampling over the highest top-k logits. It accepts a caller-provided uniform random value in [0, 1), so deterministic tests and the application's RNG policy remain outside the crate.
 
 These are token-selection primitives only. There is no tokenizer, stop-token handling, repetition penalty, top-p sampling, random-number generator, autoregressive generation loop, model-specific output-head loader, or end-to-end text generation yet. The caller must ensure the output weights and vocabulary ordering match the model and tokenizer.
+
+## 18. Autoregressive token generation reference loop
+
+The nova-generation generate_greedy API now connects the current CPU reference components into a bounded token-ID generation path:
+1. Look up each prompt token in a caller-supplied F32 embedding table.
+2. Run each embedding through the ordered Transformer layer stack, advancing one caller-owned KV cache per layer.
+3. Apply the caller-supplied final RMSNorm scale and project the final hidden state to vocabulary logits.
+4. Select the next token with deterministic greedy argmax, optionally stopping when the selected ID equals the caller's EOS ID.
+5. Look up and evaluate each generated token before selecting the following token, up to the configured maximum.
+
+The function validates vocabulary/hidden dimensions and the complete position range before the first cache mutation. It returns generated token IDs, the next absolute position, and whether EOS stopped the request. The caller still owns all weights, cache allocation/capacity, tokenizer, RNG policy for sampling, and model metadata.
+
+This is the first connected autoregressive reference loop, not a production text-generation runtime. It accepts token IDs rather than text, uses F32 CPU operations, and requires already-loaded caller-supplied tensors. It does not yet load GGUF models, map model-specific tensor names, implement tokenizer decoding, sampling policies beyond the separate top-k primitive, repetition penalties, cancellation, batching, optimized prefill, quantized execution inside Transformer layers, or Android hardware delegates.
