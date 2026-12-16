@@ -187,8 +187,10 @@ impl UnigramTokenizer {
             }
         }
         if !best[chars.len()].is_finite() {
-            let offset=(0..chars.len()).find(|&i| !best[i].is_finite()).unwrap_or(chars.len());
-            return Err(TokenizerError::Unsegmentable { char_offset:offset });
+            // DP entries represent boundaries between characters. The first
+            // unreachable boundary identifies the preceding scalar as the gap.
+            let boundary=(1..=chars.len()).find(|&i| !best[i].is_finite()).unwrap_or(chars.len());
+            return Err(TokenizerError::Unsegmentable { char_offset:boundary.saturating_sub(1) });
         }
         let mut ids=Vec::new();
         let mut at=chars.len();
