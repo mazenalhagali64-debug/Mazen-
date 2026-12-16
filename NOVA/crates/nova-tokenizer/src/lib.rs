@@ -187,10 +187,13 @@ impl UnigramTokenizer {
             }
         }
         if !best[chars.len()].is_finite() {
-            // DP entries represent boundaries between characters. The first
-            // unreachable boundary identifies the preceding scalar as the gap.
-            let boundary=(1..=chars.len()).find(|&i| !best[i].is_finite()).unwrap_or(chars.len());
-            return Err(TokenizerError::Unsegmentable { char_offset:boundary.saturating_sub(1) });
+            // Report the furthest reachable character boundary. A vocabulary
+            // piece may legally jump over an earlier unreachable boundary
+            // (for example, "ab" without a standalone "a" piece).
+            let boundary=(0..chars.len()).rev()
+                .find(|&i| best[i].is_finite())
+                .unwrap_or(0);
+            return Err(TokenizerError::Unsegmentable { char_offset:boundary });
         }
         let mut ids=Vec::new();
         let mut at=chars.len();
@@ -405,6 +408,18 @@ mod tests {
         expected.extend("é".as_bytes().iter().map(|b| 1 + *b as u32));
         expected.push(0);
         assert_eq!(tokenizer.encode_with_byte_fallback("aéa", &pieces, &metadata).unwrap(), expected);
+    }
+
+    #[test]
+    fn byte_fallback_respects_multi_character_pieces_before_gap() {
+        let mut pieces = vec!["ab".to_string()];
+        let mut kinds = vec![GgufTokenType::Normal];
+        for byte in 0u16..=255 { pieces.push(format!("<0x{:02X}>", byte)); kinds.push(GgufTokenType::Byte); }
+        let tokenizer = UnigramTokenizer::new(&pieces, &vec![0.0; pieces.len()]).unwrap();
+        let metadata = TokenizerMetadata { token_types: Some(kinds), special_tokens: SpecialTokenIds::default() };
+        let mut expected = vec![0];
+        expected.extend("é".as_bytes().iter().map(|b| 1 + *b as u32));
+        assert_eq!(tokenizer.encode_with_byte_fallback("abé", &pieces, &metadata).unwrap(), expected);
     }
 
     #[test]
