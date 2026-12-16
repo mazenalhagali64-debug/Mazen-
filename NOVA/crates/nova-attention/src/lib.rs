@@ -164,6 +164,72 @@ impl KVCache {
         }
         Ok(output)
     }
+
+    /// Grouped-query attention for one query token across all query heads.
+    /// The cache stores KV heads; consecutive query heads share one KV head.
+    /// Query layout is [query_heads, head_dim], cache layout is
+    /// [tokens, kv_heads, head_dim]. Returns [query_heads, head_dim].
+    pub fn attend_gqa(
+        &self,
+        query: &[f32],
+        query_heads: usize,
+        limits: TensorLimits,
+    ) -> Result<TensorF32, AttentionError> {
+        if query_heads == 0 || self.heads == 0 || self.head_dim == 0 {
+            return Err(AttentionError::ZeroDimension);
+        }
+        if query_heads < self.heads || query_heads % self.heads != 0 {
+            return Err(AttentionError::ShapeMismatch);
+        }
+        let expected = query_heads.checked_mul(self.head_dim)
+            .ok_or(AttentionError::SizeOverflow)?;
+        if query.len() != expected || self.len == 0 {
+            return Err(AttentionError::ShapeMismatch);
+        }
+        if query.iter().any(|v| !v.is_finite()) {
+            return Err(AttentionError::NonFiniteValue);
+        }
+
+        let mut output = TensorF32::zeros(&[query_heads, self.head_dim], limits)?;
+        let mut scores = Vec::new();
+        scores.try_reserve_exact(self.len).map_err(|_| AttentionError::AllocationFailed)?;
+        let queries_per_kv = query_heads / self.heads;
+        let scale = (self.head_dim as f32).sqrt().recip();
+
+        for query_head in 0..query_heads {
+            let kv_head = query_head / queries_per_kv;
+            let q_start = query_head * self.head_dim;
+            let q = &query[q_start..q_start + self.head_dim];
+            scores.clear();
+            let mut max_score = f32::NEG_INFINITY;
+
+            for token in 0..self.len {
+                let key = self.key(token, kv_head);
+                let score = q.iter().zip(key).map(|(&a, &b)| a * b).sum::<f32>() * scale;
+                if !score.is_finite() { return Err(AttentionError::NonFiniteValue); }
+                max_score = max_score.max(score);
+                scores.push(score);
+            }
+
+            let mut denominator = 0.0f32;
+            for score in &mut scores {
+                *score = (*score - max_score).exp();
+                denominator += *score;
+            }
+            if !denominator.is_finite() || denominator <= 0.0 {
+                return Err(AttentionError::NonFiniteValue);
+            }
+
+            let out = &mut output.as_mut_slice()[q_start..q_start + self.head_dim];
+            for (token, &weight) in scores.iter().enumerate() {
+                let probability = weight / denominator;
+                for (dst, &value) in out.iter_mut().zip(self.value(token, kv_head)) {
+                    *dst += probability * value;
+                }
+            }
+        }
+        Ok(output)
+    }
 }
 
 #[cfg(test)]
@@ -225,6 +291,32 @@ mod tests {
         cache.append(&[1.; 4], &[2.; 4]).unwrap();
         let tiny = TensorLimits { max_elements: 2, max_bytes: 8 };
         assert!(matches!(cache.attend(&[1.; 4], tiny), Err(AttentionError::Tensor(TensorError::TooManyElements { .. }))));
+    }
+
+    #[test]
+    fn gqa_attention_shares_one_kv_head_across_multiple_query_heads() {
+        let mut cache = KVCache::new(1, 2, 2, 64).unwrap();
+        cache.append(&[1., 0.], &[3., 5.]).unwrap();
+        let query = [1., 0., 0., 1.];
+        let result = cache.attend_gqa(&query, 2, TensorLimits::default()).unwrap();
+        assert_eq!(result.shape(), &[2, 2]);
+        assert_eq!(&result.as_slice()[0..2], &[3., 5.]);
+        assert_eq!(&result.as_slice()[2..4], &[3., 5.]);
+    }
+
+    #[test]
+    fn gqa_attention_maps_query_groups_to_distinct_kv_heads() {
+        let mut cache = KVCache::new(2, 1, 1, 16).unwrap();
+        cache.append(&[1., 2.], &[10., 20.]).unwrap();
+        let query = [0., 0., 0., 0.];
+        let result = cache.attend_gqa(&query, 4, TensorLimits::default()).unwrap();
+        assert_eq!(result.as_slice(), &[10., 10., 20., 20.]);
+    }
+
+    #[test]
+    fn gqa_attention_rejects_non_divisible_head_counts() {
+        let cache = KVCache::new(2, 1, 1, 16).unwrap();
+        assert_eq!(cache.attend_gqa(&[0.; 3], 3, TensorLimits::default()), Err(AttentionError::ShapeMismatch));
     }
 
     #[test]
