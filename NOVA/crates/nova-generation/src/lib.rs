@@ -242,6 +242,85 @@ mod tests {
     fn limits() -> TensorLimits { TensorLimits { max_elements: 128, max_bytes: 512 } }
 
     #[test]
+    fn greedy_generation_runs_prompt_and_autoregressive_tokens() {
+        use nova_transformer::{GqaLayout, TransformerBlockWeights, TransformerLayer};
+        use nova_attention::KVCache;
+
+        let limits = limits();
+        let identity = TensorF32::from_vec(&[2, 2], vec![1., 0., 0., 1.], limits).unwrap();
+        let scale = TensorF32::from_vec(&[2], vec![1., 1.], limits).unwrap();
+        let weights = TransformerBlockWeights {
+            attention_norm: &scale,
+            query: &identity,
+            key: &identity,
+            value: &identity,
+            attention_output: &identity,
+            feed_forward_norm: &scale,
+            feed_forward_gate: &identity,
+            feed_forward_up: &identity,
+            feed_forward_down: &identity,
+        };
+        let layers = [TransformerLayer {
+            weights,
+            layout: GqaLayout::new(1, 1, 2).unwrap(),
+        }];
+        let embeddings = TensorF32::from_vec(
+            &[3, 2], vec![1., 0., 0.5, 0.5, 0., 1.], limits,
+        ).unwrap();
+        let final_norm = TensorF32::from_vec(&[2], vec![1., 1.], limits).unwrap();
+        let output = TensorF32::from_vec(
+            &[3, 2], vec![0., 0., 10., 0., 0., 0.], limits,
+        ).unwrap();
+        let mut caches = [KVCache::new(1, 2, 8, 8 * 1 * 2 * 4 * 2).unwrap()];
+
+        let result = generate_greedy(
+            &[0], 2, None, &embeddings, &layers, &mut caches,
+            &final_norm, &output, None, 0, 2, 10_000., 1e-5, limits,
+        ).unwrap();
+
+        assert_eq!(result.generated_token_ids, vec![1, 1]);
+        assert!(!result.stopped_on_eos);
+        assert_eq!(result.next_position, 3);
+        assert_eq!(caches[0].len(), 3);
+    }
+
+    #[test]
+    fn greedy_generation_stops_on_eos_token() {
+        use nova_transformer::{GqaLayout, TransformerBlockWeights, TransformerLayer};
+        use nova_attention::KVCache;
+
+        let limits = limits();
+        let identity = TensorF32::from_vec(&[2, 2], vec![1., 0., 0., 1.], limits).unwrap();
+        let scale = TensorF32::from_vec(&[2], vec![1., 1.], limits).unwrap();
+        let layers = [TransformerLayer {
+            weights: TransformerBlockWeights {
+                attention_norm: &scale, query: &identity, key: &identity,
+                value: &identity, attention_output: &identity,
+                feed_forward_norm: &scale, feed_forward_gate: &identity,
+                feed_forward_up: &identity, feed_forward_down: &identity,
+            },
+            layout: GqaLayout::new(1, 1, 2).unwrap(),
+        }];
+        let embeddings = TensorF32::from_vec(
+            &[3, 2], vec![1., 0., 0.5, 0.5, 0., 1.], limits,
+        ).unwrap();
+        let final_norm = TensorF32::from_vec(&[2], vec![1., 1.], limits).unwrap();
+        let output = TensorF32::from_vec(
+            &[3, 2], vec![0., 0., 10., 0., 0., 0.], limits,
+        ).unwrap();
+        let mut caches = [KVCache::new(1, 2, 8, 128).unwrap()];
+
+        let result = generate_greedy(
+            &[0], 5, Some(1), &embeddings, &layers, &mut caches,
+            &final_norm, &output, None, 0, 2, 10_000., 1e-5, limits,
+        ).unwrap();
+
+        assert_eq!(result.generated_token_ids, vec![1]);
+        assert!(result.stopped_on_eos);
+        assert_eq!(caches[0].len(), 1);
+    }
+
+    #[test]
     fn projects_hidden_state_to_vocabulary_logits() {
         let hidden = TensorF32::from_vec(&[2], vec![2.0, 1.0], limits()).unwrap();
         let weights = TensorF32::from_vec(&[3, 2], vec![1., 0., 0., 2., 1., 1.], limits()).unwrap();
