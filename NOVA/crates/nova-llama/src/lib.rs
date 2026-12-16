@@ -10,7 +10,7 @@ use std::fmt;
 
 use nova_format::{GgufMetadataIndex, GgufMetadataScalar, GgufMetadataValue};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MetadataConfigError {
     Missing(&'static str),
     WrongType(&'static str),
@@ -398,22 +398,25 @@ mod tests {
     #[test]
     fn joins_metadata_and_tensor_index_and_checks_dimensions() {
         let metadata = sample_metadata();
-        let mut tensors = tiny_llama();
-        // Metadata fixture describes hidden width 8 and vocab 2; align this
-        // small descriptor fixture to those dimensions before indexing.
-        tensors[0] = descriptor("token_embd.weight", &[8, 2]);
-        tensors[1] = descriptor("output_norm.weight", &[8]);
-        tensors[2] = descriptor("output.weight", &[8, 2]);
-        for tensor in tensors.iter_mut().filter(|t| t.name.starts_with("blk.0.")) {
-            tensor.name = tensor.name.replace("blk.0.", "blk.0.");
-        }
-        // The metadata declares two layers, so add a second complete layer.
-        let layer_zero: Vec<_> = tensors.iter().filter(|t| t.name.starts_with("blk.0."))
-            .cloned().collect();
-        for tensor in layer_zero {
-            let mut next = tensor;
-            next.name = next.name.replace("blk.0.", "blk.1.");
-            tensors.push(next);
+        let mut tensors = vec![
+            descriptor("token_embd.weight", &[8, 2]),
+            descriptor("output_norm.weight", &[8]),
+            descriptor("output.weight", &[8, 2]),
+        ];
+        for layer in 0..2 {
+            for (name, dims) in [
+                ("attn_norm.weight", vec![8]),
+                ("attn_q.weight", vec![8, 8]),
+                ("attn_k.weight", vec![8, 4]),
+                ("attn_v.weight", vec![8, 4]),
+                ("attn_output.weight", vec![8, 8]),
+                ("ffn_norm.weight", vec![8]),
+                ("ffn_gate.weight", vec![8, 6]),
+                ("ffn_up.weight", vec![8, 6]),
+                ("ffn_down.weight", vec![6, 8]),
+            ] {
+                tensors.push(descriptor(&format!("blk.{layer}.{name}"), &dims));
+            }
         }
         let (config, index) = index_llama_model(&metadata, &tensors).unwrap();
         assert_eq!(config.hidden_size, index.hidden_size);
