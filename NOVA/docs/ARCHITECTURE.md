@@ -89,3 +89,13 @@ This remains a metadata validator, not a model loader: it does not read or map t
 ## 11. Bounded tensor payload streaming
 
 The `stream_gguf_tensor` API copies a descriptor's payload to a caller-provided `Write` sink in fixed 64 KiB chunks. It checks the descriptor's absolute byte range against the declared GGUF file length and handles truncated underlying reads without allocating a tensor-sized buffer. This is a bounded byte-streaming primitive only: it is not a model loader, does not decode quantized blocks, does not construct runtime tensors, and does not perform checksum or architecture-level validation.
+
+
+## 12. Transformer primitives prototype
+
+The `nova-transformer` crate currently provides:
+- Adjacent-pair rotary position encoding (RoPE) applied in place to a contiguous [heads, head_dim] slice, with an explicit rotary dimension and preserved non-rotary tail.
+- A validated GQA layout that maps consecutive query heads to shared KV heads. Multi-head attention and multi-query attention are represented as special cases.
+- A causal-position predicate that rejects attention to future key positions.
+
+These are isolated, unit-tested CPU reference primitives. They are not yet connected to projection weights, the existing KV cache, a complete attention layer, prompt prefill, or token generation. RoPE convention and theta must be matched to each imported model's metadata; model-specific variants such as scaled RoPE are not implemented here.
