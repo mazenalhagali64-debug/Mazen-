@@ -193,6 +193,71 @@ impl UnigramTokenizer {
         ids.reverse();
         Ok(ids)
     }
+
+/// Encodes normalized text while recognizing GGUF Control and UserDefined pieces
+/// as atomic tokens. Ordinary spans continue through the unigram Viterbi encoder.
+/// The caller remains responsible for model-specific text normalization.
+pub fn encode_with_special_tokens(
+    &self,
+    input: &str,
+    token_pieces: &[String],
+    metadata: &TokenizerMetadata,
+) -> Result<Vec<u32>, TokenizerError> {
+    if input.chars().count() > MAX_INPUT_CHARS {
+        return Err(TokenizerError::InputTooLong(input.chars().count()));
+    }
+    if token_pieces.len() != self.vocab_size {
+        return Err(TokenizerError::ScoreCountMismatch {
+            tokens: self.vocab_size,
+            scores: token_pieces.len(),
+        });
+    }
+    let Some(token_types) = metadata.token_types.as_ref() else {
+        return self.encode_normalized(input);
+    };
+    if token_types.len() != token_pieces.len() {
+        return Err(TokenizerError::InvalidTokenTypeCount {
+            tokens: token_pieces.len(),
+            token_types: token_types.len(),
+        });
+    }
+
+    // Only Control and UserDefined are treated as inline special pieces.
+    // Unknown, Unused and Byte pieces are not text delimiters.
+    let mut specials: Vec<(usize, &str)> = token_pieces.iter().enumerate()
+        .filter_map(|(id, piece)| {
+            if piece.is_empty() { return None; }
+            match token_types[id] {
+                GgufTokenType::Control | GgufTokenType::UserDefined => Some((id, piece.as_str())),
+                _ => None,
+            }
+        })
+        .collect();
+    // Longest-match first makes overlapping spellings deterministic.
+    specials.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then_with(|| a.0.cmp(&b.0)));
+
+    let mut output = Vec::new();
+    let mut plain_start = 0usize;
+    let mut cursor = 0usize;
+    while cursor < input.len() {
+        let found = specials.iter().find(|(_, piece)| input[cursor..].starts_with(piece));
+        if let Some((id, piece)) = found {
+            if plain_start < cursor {
+                output.extend(self.encode_normalized(&input[plain_start..cursor])?);
+            }
+            output.push(*id as u32);
+            cursor += piece.len();
+            plain_start = cursor;
+        } else {
+            let ch = input[cursor..].chars().next().ok_or(TokenizerError::BrokenBacktrace)?;
+            cursor += ch.len_utf8();
+        }
+    }
+    if plain_start < input.len() {
+        output.extend(self.encode_normalized(&input[plain_start..])?);
+    }
+    Ok(output)
+}
 }
 
 #[cfg(test)]
@@ -228,6 +293,46 @@ mod tests {
         let metadata=GgufMetadataIndex{values,bytes_consumed:0};
         assert!(matches!(read_tokenizer_metadata(&metadata,2),Err(TokenizerError::InvalidTokenTypeCount{tokens:2,token_types:1})));
     }
+
+    #[test]
+    fn recognizes_special_tokens_with_longest_match_and_plain_spans() {
+        let pieces = vec!["a".to_string(), "<s>".to_string(), "<special>".to_string()];
+        let tokenizer = UnigramTokenizer::new(&pieces, &[0.0, 0.0, 0.0]).unwrap();
+        let metadata = TokenizerMetadata {
+            token_types: Some(vec![GgufTokenType::Normal, GgufTokenType::Control, GgufTokenType::UserDefined]),
+            special_tokens: SpecialTokenIds::default(),
+        };
+        assert_eq!(
+            tokenizer.encode_with_special_tokens("a<special>a<s>a", &pieces, &metadata).unwrap(),
+            vec![0, 2, 0, 1, 0]
+        );
+    }
+
+    #[test]
+    fn recognizes_special_tokens_at_input_edges() {
+        let pieces = vec!["x".to_string(), "<s>".to_string()];
+        let tokenizer = UnigramTokenizer::new(&pieces, &[0.0, 0.0]).unwrap();
+        let metadata = TokenizerMetadata {
+            token_types: Some(vec![GgufTokenType::Normal, GgufTokenType::Control]),
+            special_tokens: SpecialTokenIds::default(),
+        };
+        assert_eq!(tokenizer.encode_with_special_tokens("<s>x<s>", &pieces, &metadata).unwrap(), vec![1, 0, 1]);
+    }
+
+    #[test]
+    fn does_not_treat_normal_or_unknown_pieces_as_inline_specials() {
+        let pieces = vec!["<s>".to_string(), "x".to_string()];
+        let tokenizer = UnigramTokenizer::new(&pieces, &[0.0, 0.0]).unwrap();
+        let metadata = TokenizerMetadata {
+            token_types: Some(vec![GgufTokenType::Normal, GgufTokenType::Unknown]),
+            special_tokens: SpecialTokenIds::default(),
+        };
+        assert!(matches!(
+            tokenizer.encode_with_special_tokens("<s>", &pieces, &metadata),
+            Err(TokenizerError::Unsegmentable { .. })
+        ));
+    }
+
     #[test]
     fn viterbi_chooses_highest_scoring_segmentation() {
         let tokens=vec!["ab".into(),"a".into(),"b".into()];
