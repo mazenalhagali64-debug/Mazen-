@@ -391,10 +391,12 @@ mod tests {
             token_types: Some(vec![GgufTokenType::Normal, GgufTokenType::Unknown]),
             special_tokens: SpecialTokenIds::default(),
         };
-        assert!(matches!(
-            tokenizer.encode_with_special_tokens("<s>", &pieces, &metadata),
-            Err(TokenizerError::Unsegmentable { .. })
-        ));
+        // The spelling is not treated as an inline special token, but the
+        // NORMAL vocabulary piece remains valid for ordinary Viterbi encoding.
+        assert_eq!(
+            tokenizer.encode_with_special_tokens("<s>", &pieces, &metadata).unwrap(),
+            vec![0]
+        );
     }
 
     #[test]
