@@ -221,10 +221,60 @@ pub fn run_transformer_block(
     Ok(output)
 }
 
+/// One layer's immutable weights and attention layout.
+/// The matching mutable KV cache is supplied separately to the model runner.
+pub struct TransformerLayer<'a> {
+    pub weights: TransformerBlockWeights<'a>,
+    pub layout: GqaLayout,
+}
+
+/// Run a stack of decoder layers for one token, in model order.
+/// caches[i] belongs exclusively to layers[i].
+/// Each block commits its own cache only after that block succeeds. If a later
+/// layer fails, earlier layers have already advanced; callers should reset the
+/// whole sequence state before retrying that token.
+pub fn run_transformer_layers(
+    input: &nova_tensor::TensorF32,
+    layers: &[TransformerLayer<'_>],
+    caches: &mut [nova_attention::KVCache],
+    position: usize,
+    rotary_dim: usize,
+    theta: f32,
+    epsilon: f32,
+    limits: nova_tensor::TensorLimits,
+) -> Result<nova_tensor::TensorF32, TransformerBlockError> {
+    if layers.is_empty() {
+        return Err(TransformerBlockError::EmptyModel);
+    }
+    if layers.len() != caches.len() {
+        return Err(TransformerBlockError::LayerCacheCountMismatch {
+            layers: layers.len(),
+            caches: caches.len(),
+        });
+    }
+    let mut hidden = input.clone();
+    for (layer, cache) in layers.iter().zip(caches.iter_mut()) {
+        hidden = run_transformer_block(
+            &hidden,
+            &layer.weights,
+            cache,
+            layer.layout,
+            position,
+            rotary_dim,
+            theta,
+            epsilon,
+            limits,
+        )?;
+    }
+    Ok(hidden)
+}
+
 /// Errors returned by the composed reference Transformer block.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransformerBlockError {
     InvalidInput,
+    EmptyModel,
+    LayerCacheCountMismatch { layers: usize, caches: usize },
     ShapeMismatch,
     AllocationFailed,
     NonFiniteOutput,
@@ -381,6 +431,60 @@ mod tests {
         assert_eq!(output.shape(), &[2]);
         assert!(output.as_slice().iter().all(|v| v.is_finite()));
         assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn runs_multiple_transformer_layers_with_independent_caches() {
+        let id = TensorF32::from_vec(&[2, 2], vec![1., 0., 0., 1.], limits()).unwrap();
+        let norm = TensorF32::from_vec(&[2], vec![1., 1.], limits()).unwrap();
+        let layer_weights = || TransformerBlockWeights {
+            attention_norm: &norm, query: &id, key: &id, value: &id,
+            attention_output: &id, feed_forward_norm: &norm,
+            feed_forward_gate: &id, feed_forward_up: &id, feed_forward_down: &id,
+        };
+        let layers = [
+            TransformerLayer { weights: layer_weights(), layout: GqaLayout::new(1, 1, 2).unwrap() },
+            TransformerLayer { weights: layer_weights(), layout: GqaLayout::new(1, 1, 2).unwrap() },
+        ];
+        let input = TensorF32::from_vec(&[2], vec![0.5, -0.25], limits()).unwrap();
+        let mut caches = [
+            nova_attention::KVCache::new(1, 2, 4, 128).unwrap(),
+            nova_attention::KVCache::new(1, 2, 4, 128).unwrap(),
+        ];
+        let output = run_transformer_layers(&input, &layers, &mut caches,
+            0, 2, 10_000., 1e-5, limits()).unwrap();
+        assert_eq!(output.shape(), &[2]);
+        assert!(output.as_slice().iter().all(|v| v.is_finite()));
+        assert_eq!(caches[0].len(), 1);
+        assert_eq!(caches[1].len(), 1);
+    }
+
+    #[test]
+    fn model_runner_rejects_cache_count_mismatch_before_mutation() {
+        let id = TensorF32::from_vec(&[2, 2], vec![1., 0., 0., 1.], limits()).unwrap();
+        let norm = TensorF32::from_vec(&[2], vec![1., 1.], limits()).unwrap();
+        let layers = [TransformerLayer {
+            weights: TransformerBlockWeights {
+                attention_norm: &norm, query: &id, key: &id, value: &id,
+                attention_output: &id, feed_forward_norm: &norm,
+                feed_forward_gate: &id, feed_forward_up: &id, feed_forward_down: &id,
+            },
+            layout: GqaLayout::new(1, 1, 2).unwrap(),
+        }];
+        let input = TensorF32::from_vec(&[2], vec![0.5, -0.25], limits()).unwrap();
+        let mut caches: [nova_attention::KVCache; 0] = [];
+        assert!(matches!(run_transformer_layers(&input, &layers, &mut caches,
+            0, 2, 10_000., 1e-5, limits()),
+            Err(TransformerBlockError::LayerCacheCountMismatch { layers: 1, caches: 0 })));
+    }
+
+    #[test]
+    fn model_runner_rejects_empty_stack() {
+        let input = TensorF32::from_vec(&[2], vec![0.5, -0.25], limits()).unwrap();
+        let mut caches: [nova_attention::KVCache; 0] = [];
+        assert!(matches!(run_transformer_layers(&input, &[], &mut caches,
+            0, 2, 10_000., 1e-5, limits()),
+            Err(TransformerBlockError::EmptyModel)));
     }
 
     #[test]
