@@ -158,6 +158,36 @@ impl fmt::Display for MappingError {
 impl std::error::Error for MappingError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LlamaModelIndexError {
+    Metadata(MetadataConfigError),
+    TensorMapping(MappingError),
+    MetadataTensorMismatch,
+}
+impl fmt::Display for LlamaModelIndexError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{self:?}") }
+}
+impl std::error::Error for LlamaModelIndexError {}
+
+/// Joins GGUF architecture metadata and tensor descriptors, then cross-checks
+/// the vocabulary, hidden width, and layer count before exposing either result.
+pub fn index_llama_model(
+    metadata: &GgufMetadataIndex,
+    tensors: &[GgufTensorDescriptor],
+) -> Result<(LlamaMetadataConfig, LlamaTensorIndex), LlamaModelIndexError> {
+    let config = read_llama_metadata_config(metadata)
+        .map_err(LlamaModelIndexError::Metadata)?;
+    let index = index_llama_tensors(tensors, config.layer_count)
+        .map_err(LlamaModelIndexError::TensorMapping)?;
+    if index.vocabulary_size != config.vocabulary_size
+        || index.hidden_size != config.hidden_size
+        || index.layer_count != config.layer_count
+    {
+        return Err(LlamaModelIndexError::MetadataTensorMismatch);
+    }
+    Ok((config, index))
+}
+
 pub struct LlamaTensorIndex {
     pub roles: BTreeMap<TensorRole, usize>,
     pub hidden_size: usize,
@@ -363,6 +393,43 @@ mod tests {
         }
         values.insert("llama.rope.freq_base".into(), GgufMetadataValue::Scalar(GgufMetadataScalar::F32(10000.0)));
         GgufMetadataIndex { values, bytes_consumed: 0 }
+    }
+
+    #[test]
+    fn joins_metadata_and_tensor_index_and_checks_dimensions() {
+        let metadata = sample_metadata();
+        let mut tensors = tiny_llama();
+        // Metadata fixture describes hidden width 8 and vocab 2; align this
+        // small descriptor fixture to those dimensions before indexing.
+        tensors[0] = descriptor("token_embd.weight", &[8, 2]);
+        tensors[1] = descriptor("output_norm.weight", &[8]);
+        tensors[2] = descriptor("output.weight", &[8, 2]);
+        for tensor in tensors.iter_mut().filter(|t| t.name.starts_with("blk.0.")) {
+            tensor.name = tensor.name.replace("blk.0.", "blk.0.");
+        }
+        // The metadata declares two layers, so add a second complete layer.
+        let layer_zero: Vec<_> = tensors.iter().filter(|t| t.name.starts_with("blk.0."))
+            .cloned().collect();
+        for tensor in layer_zero {
+            let mut next = tensor;
+            next.name = next.name.replace("blk.0.", "blk.1.");
+            tensors.push(next);
+        }
+        let (config, index) = index_llama_model(&metadata, &tensors).unwrap();
+        assert_eq!(config.hidden_size, index.hidden_size);
+        assert_eq!(config.vocabulary_size, index.vocabulary_size);
+        assert_eq!(config.layer_count, index.layer_count);
+    }
+
+    #[test]
+    fn rejects_metadata_tensor_shape_disagreement() {
+        let metadata = sample_metadata();
+        let tensors = tiny_llama();
+        assert!(matches!(
+            index_llama_model(&metadata, &tensors),
+            Err(LlamaModelIndexError::MetadataTensorMismatch)
+                | Err(LlamaModelIndexError::TensorMapping(_))
+        ));
     }
 
     #[test]
