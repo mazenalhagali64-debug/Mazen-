@@ -1,6 +1,5 @@
-//! Transformer building blocks for NOVA's bounded CPU reference runtime.
-//! Provides RoPE, GQA head mapping, and causal-position checks. This is not yet
-//! a complete Transformer layer or model inference implementation.
+//! Transformer primitives and a single-token CPU reference Transformer block.
+//! This is a correctness-oriented prototype, not an optimized inference runtime.
 
 use std::fmt;
 
@@ -25,9 +24,9 @@ impl fmt::Display for TransformerError {
                 write!(f, "rotary dimension ({rotary_dim}) must not exceed head dimension ({head_dim})"),
             Self::RotaryDimensionMustBeEven => write!(f, "rotary dimension must be even"),
             Self::InvalidTheta => write!(f, "RoPE theta must be finite and greater than one"),
-            Self::NonFiniteInput => write!(f, "RoPE input must contain only finite values"),
+            Self::NonFiniteInput => write!(f, "transformer input must contain only finite values"),
             Self::SizeOverflow => write!(f, "transformer dimensions overflow addressable size"),
-            Self::ShapeMismatch => write!(f, "RoPE input length does not match heads * head_dim"),
+            Self::ShapeMismatch => write!(f, "transformer tensor or cache shapes do not match"),
         }
     }
 }
@@ -69,27 +68,17 @@ impl GqaLayout {
 }
 
 /// Apply adjacent-pair RoPE in place to a contiguous [heads, head_dim] slice.
-/// Only the first rotary_dim values of each head are rotated; the tail is kept.
 pub fn apply_rope(
-    values: &mut [f32],
-    heads: usize,
-    head_dim: usize,
-    position: usize,
-    rotary_dim: usize,
-    theta: f32,
+    values: &mut [f32], heads: usize, head_dim: usize, position: usize,
+    rotary_dim: usize, theta: f32,
 ) -> Result<(), TransformerError> {
-    if heads == 0 || head_dim == 0 || rotary_dim == 0 {
-        return Err(TransformerError::ZeroDimension);
-    }
-    if rotary_dim > head_dim {
-        return Err(TransformerError::InvalidRotaryDimension { rotary_dim, head_dim });
-    }
+    if heads == 0 || head_dim == 0 || rotary_dim == 0 { return Err(TransformerError::ZeroDimension); }
+    if rotary_dim > head_dim { return Err(TransformerError::InvalidRotaryDimension { rotary_dim, head_dim }); }
     if rotary_dim % 2 != 0 { return Err(TransformerError::RotaryDimensionMustBeEven); }
     if !theta.is_finite() || theta <= 1.0 { return Err(TransformerError::InvalidTheta); }
     if values.iter().any(|v| !v.is_finite()) { return Err(TransformerError::NonFiniteInput); }
     let expected = heads.checked_mul(head_dim).ok_or(TransformerError::SizeOverflow)?;
     if values.len() != expected { return Err(TransformerError::ShapeMismatch); }
-
     let position = position as f32;
     for head in 0..heads {
         let base = head * head_dim;
@@ -107,12 +96,8 @@ pub fn apply_rope(
     Ok(())
 }
 
-/// Run GQA using a KV cache and a validated head layout.
-/// The cache must have exactly the layout's KV head count and head dimension.
 pub fn attend_gqa(
-    cache: &nova_attention::KVCache,
-    query: &[f32],
-    layout: GqaLayout,
+    cache: &nova_attention::KVCache, query: &[f32], layout: GqaLayout,
     limits: nova_tensor::TensorLimits,
 ) -> Result<nova_tensor::TensorF32, nova_attention::AttentionError> {
     if cache.heads() != layout.kv_heads() || cache.head_dim() != layout.head_dim() {
@@ -121,7 +106,6 @@ pub fn attend_gqa(
     cache.attend_gqa(query, layout.query_heads(), limits)
 }
 
-/// Errors while composing RoPE, a compact KV cache, and GQA attention.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TransformerRuntimeError {
     Transformer(TransformerError),
@@ -134,23 +118,14 @@ impl From<nova_attention::AttentionError> for TransformerRuntimeError {
     fn from(value: nova_attention::AttentionError) -> Self { Self::Attention(value) }
 }
 
-/// Rotate one token's KV keys with RoPE, then append keys and unmodified values.
-/// The cache must contain exactly the KV heads described by the GQA layout.
-/// A failed validation or rotation leaves the cache unchanged.
 pub fn append_rotated_kv(
-    cache: &mut nova_attention::KVCache,
-    keys: &[f32],
-    values: &[f32],
-    position: usize,
-    layout: GqaLayout,
-    rotary_dim: usize,
-    theta: f32,
+    cache: &mut nova_attention::KVCache, keys: &[f32], values: &[f32], position: usize,
+    layout: GqaLayout, rotary_dim: usize, theta: f32,
 ) -> Result<(), TransformerRuntimeError> {
     if cache.heads() != layout.kv_heads() || cache.head_dim() != layout.head_dim() {
         return Err(TransformerRuntimeError::Attention(nova_attention::AttentionError::ShapeMismatch));
     }
-    let expected = layout.kv_heads().checked_mul(layout.head_dim())
-        .ok_or(TransformerError::SizeOverflow)?;
+    let expected = layout.kv_heads().checked_mul(layout.head_dim()).ok_or(TransformerError::SizeOverflow)?;
     if keys.len() != expected || values.len() != expected {
         return Err(TransformerRuntimeError::Attention(nova_attention::AttentionError::ShapeMismatch));
     }
@@ -163,6 +138,115 @@ pub fn append_rotated_kv(
     Ok(())
 }
 
+/// All projection matrices use [output_features, input_features] row-major layout.
+/// Feed-forward uses SwiGLU: silu(gate(x)) elementwise-multiplied by up(x).
+pub struct TransformerBlockWeights<'a> {
+    pub attention_norm: &'a nova_tensor::TensorF32,
+    pub query: &'a nova_tensor::TensorF32,
+    pub key: &'a nova_tensor::TensorF32,
+    pub value: &'a nova_tensor::TensorF32,
+    pub attention_output: &'a nova_tensor::TensorF32,
+    pub feed_forward_norm: &'a nova_tensor::TensorF32,
+    pub feed_forward_gate: &'a nova_tensor::TensorF32,
+    pub feed_forward_up: &'a nova_tensor::TensorF32,
+    pub feed_forward_down: &'a nova_tensor::TensorF32,
+}
+
+/// Execute one token through a pre-norm Transformer block (attention + SwiGLU FFN).
+/// The caller owns one KV cache per layer and supplies the absolute token position.
+/// The cache is updated only if the entire block succeeds.
+pub fn run_transformer_block(
+    input: &nova_tensor::TensorF32,
+    weights: &TransformerBlockWeights<'_>,
+    cache: &mut nova_attention::KVCache,
+    layout: GqaLayout,
+    position: usize,
+    rotary_dim: usize,
+    theta: f32,
+    epsilon: f32,
+    limits: nova_tensor::TensorLimits,
+) -> Result<nova_tensor::TensorF32, TransformerBlockError> {
+    use nova_ops::{linear, residual_add, rms_norm, silu};
+    use nova_tensor::TensorF32;
+
+    if input.rank() != 1 || input.as_slice().iter().any(|v| !v.is_finite()) {
+        return Err(TransformerBlockError::InvalidInput);
+    }
+    let hidden = input.shape()[0];
+    let q_width = layout.query_heads().checked_mul(layout.head_dim()).ok_or(TransformerBlockError::ShapeMismatch)?;
+    let kv_width = layout.kv_heads().checked_mul(layout.head_dim()).ok_or(TransformerBlockError::ShapeMismatch)?;
+    if cache.heads() != layout.kv_heads() || cache.head_dim() != layout.head_dim()
+        || weights.query.shape() != [q_width, hidden]
+        || weights.key.shape() != [kv_width, hidden]
+        || weights.value.shape() != [kv_width, hidden]
+        || weights.attention_output.shape() != [hidden, q_width]
+        || weights.feed_forward_gate.rank() != 2
+        || weights.feed_forward_gate.shape()[1] != hidden
+        || weights.feed_forward_up.shape() != weights.feed_forward_gate.shape()
+        || weights.feed_forward_down.shape() != [hidden, weights.feed_forward_gate.shape()[0]]
+    {
+        return Err(TransformerBlockError::ShapeMismatch);
+    }
+
+    let normed = rms_norm(input, weights.attention_norm, epsilon, limits)?;
+    let q_tensor = linear(&normed, weights.query, None, limits)?;
+    let k_tensor = linear(&normed, weights.key, None, limits)?;
+    let v_tensor = linear(&normed, weights.value, None, limits)?;
+    let mut q = q_tensor.as_slice().to_vec();
+    apply_rope(&mut q, layout.query_heads(), layout.head_dim(), position, rotary_dim, theta)?;
+
+    // Stage cache mutation on a clone so errors in attention/FFN do not leave a partial token.
+    let mut staged_cache = cache.clone();
+    append_rotated_kv(&mut staged_cache, k_tensor.as_slice(), v_tensor.as_slice(),
+        position, layout, rotary_dim, theta)?;
+    let attended = attend_gqa(&staged_cache, &q, layout, limits)?;
+    let projected = linear(&attended.reshape_1d(limits)?, weights.attention_output, None, limits)?;
+    let attention_residual = residual_add(input, &projected, limits)?;
+
+    let ff_normed = rms_norm(&attention_residual, weights.feed_forward_norm, epsilon, limits)?;
+    let gate = linear(&ff_normed, weights.feed_forward_gate, None, limits)?;
+    let up = linear(&ff_normed, weights.feed_forward_up, None, limits)?;
+    let activated = silu(&gate, limits)?;
+    let mut gated_values = Vec::new();
+    gated_values.try_reserve_exact(activated.len()).map_err(|_| TransformerBlockError::AllocationFailed)?;
+    gated_values.extend(activated.as_slice().iter().zip(up.as_slice()).map(|(&a, &b)| a * b));
+    let gated = TensorF32::from_vec(&[gated_values.len()], gated_values, limits)?;
+    let down = linear(&gated, weights.feed_forward_down, None, limits)?;
+    let output = residual_add(&attention_residual, &down, limits)?;
+    if output.as_slice().iter().any(|v| !v.is_finite()) {
+        return Err(TransformerBlockError::NonFiniteOutput);
+    }
+    *cache = staged_cache;
+    Ok(output)
+}
+
+/// Errors returned by the composed reference Transformer block.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TransformerBlockError {
+    InvalidInput,
+    ShapeMismatch,
+    AllocationFailed,
+    NonFiniteOutput,
+    Transformer(TransformerError),
+    Attention(nova_attention::AttentionError),
+    Op(nova_ops::OpError),
+    Tensor(nova_tensor::TensorError),
+}
+impl From<TransformerError> for TransformerBlockError { fn from(v: TransformerError) -> Self { Self::Transformer(v) } }
+impl From<TransformerRuntimeError> for TransformerBlockError {
+    fn from(v: TransformerRuntimeError) -> Self {
+        match v { TransformerRuntimeError::Transformer(e) => Self::Transformer(e),
+            TransformerRuntimeError::Attention(e) => Self::Attention(e) }
+    }
+}
+impl From<nova_attention::AttentionError> for TransformerBlockError { fn from(v: nova_attention::AttentionError) -> Self { Self::Attention(v) } }
+impl From<nova_ops::OpError> for TransformerBlockError { fn from(v: nova_ops::OpError) -> Self { Self::Op(v) } }
+impl From<nova_tensor::TensorError> for TransformerBlockError { fn from(v: nova_tensor::TensorError) -> Self { Self::Tensor(v) } }
+impl fmt::Display for TransformerBlockError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{self:?}") }
+}
+impl std::error::Error for TransformerBlockError {}
+
 /// A query may attend to its own or earlier key positions, never future keys.
 pub fn causal_attention_allowed(query_position: usize, key_position: usize) -> bool {
     key_position <= query_position
@@ -171,6 +255,9 @@ pub fn causal_attention_allowed(query_position: usize, key_position: usize) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nova_tensor::{TensorF32, TensorLimits};
+
+    fn limits() -> TensorLimits { TensorLimits { max_elements: 4096, max_bytes: 16 * 1024 } }
 
     #[test]
     fn gqa_maps_consecutive_query_heads_to_shared_kv_heads() {
@@ -236,7 +323,7 @@ mod tests {
         let mut cache = nova_attention::KVCache::new(1, 2, 2, 64).unwrap();
         append_rotated_kv(&mut cache, &[1., 0.], &[10., 0.], 0, layout, 2, 10_000.0).unwrap();
         append_rotated_kv(&mut cache, &[1., 0.], &[0., 20.], 1, layout, 2, 10_000.0).unwrap();
-        let output = attend_gqa(&cache, &[1., 0.], layout, nova_tensor::TensorLimits::default()).unwrap();
+        let output = attend_gqa(&cache, &[1., 0.], layout, limits()).unwrap();
         let first_score = 1.0f32 / 2.0f32.sqrt();
         let second_score = 1.0f32.cos() / 2.0f32.sqrt();
         let first_weight = first_score.exp() / (first_score.exp() + second_score.exp());
@@ -259,7 +346,7 @@ mod tests {
         let layout = GqaLayout::new(4, 2, 1).unwrap();
         let mut cache = nova_attention::KVCache::new(2, 1, 1, 16).unwrap();
         cache.append(&[1., 2.], &[10., 20.]).unwrap();
-        let output = attend_gqa(&cache, &[0.; 4], layout, nova_tensor::TensorLimits::default()).unwrap();
+        let output = attend_gqa(&cache, &[0.; 4], layout, limits()).unwrap();
         assert_eq!(output.as_slice(), &[10., 10., 20., 20.]);
     }
 
@@ -267,7 +354,7 @@ mod tests {
     fn gqa_layout_rejects_mismatched_cache() {
         let layout = GqaLayout::new(4, 2, 2).unwrap();
         let cache = nova_attention::KVCache::new(1, 2, 1, 16).unwrap();
-        assert_eq!(attend_gqa(&cache, &[0.; 8], layout, nova_tensor::TensorLimits::default()), Err(nova_attention::AttentionError::ShapeMismatch));
+        assert_eq!(attend_gqa(&cache, &[0.; 8], layout, limits()), Err(nova_attention::AttentionError::ShapeMismatch));
     }
 
     #[test]
@@ -275,5 +362,41 @@ mod tests {
         assert!(causal_attention_allowed(3, 0));
         assert!(causal_attention_allowed(3, 3));
         assert!(!causal_attention_allowed(3, 4));
+    }
+
+    #[test]
+    fn executes_a_complete_single_token_transformer_block() {
+        let id = TensorF32::from_vec(&[2, 2], vec![1., 0., 0., 1.], limits()).unwrap();
+        let norm = TensorF32::from_vec(&[2], vec![1., 1.], limits()).unwrap();
+        let weights = TransformerBlockWeights {
+            attention_norm: &norm, query: &id, key: &id, value: &id,
+            attention_output: &id, feed_forward_norm: &norm,
+            feed_forward_gate: &id, feed_forward_up: &id, feed_forward_down: &id,
+        };
+        let input = TensorF32::from_vec(&[2], vec![0.5, -0.25], limits()).unwrap();
+        let mut cache = nova_attention::KVCache::new(1, 2, 4, 128).unwrap();
+        let output = run_transformer_block(&input, &weights, &mut cache,
+            GqaLayout::new(1, 1, 2).unwrap(), 0, 2, 10_000., 1e-5, limits()).unwrap();
+        assert_eq!(output.shape(), &[2]);
+        assert!(output.as_slice().iter().all(|v| v.is_finite()));
+        assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn block_shape_error_does_not_mutate_cache() {
+        let id = TensorF32::from_vec(&[2, 2], vec![1., 0., 0., 1.], limits()).unwrap();
+        let norm = TensorF32::from_vec(&[2], vec![1., 1.], limits()).unwrap();
+        let bad = TensorF32::from_vec(&[1, 2], vec![1., 0.], limits()).unwrap();
+        let weights = TransformerBlockWeights {
+            attention_norm: &norm, query: &bad, key: &id, value: &id,
+            attention_output: &id, feed_forward_norm: &norm,
+            feed_forward_gate: &id, feed_forward_up: &id, feed_forward_down: &id,
+        };
+        let input = TensorF32::from_vec(&[2], vec![0.5, -0.25], limits()).unwrap();
+        let mut cache = nova_attention::KVCache::new(1, 2, 4, 128).unwrap();
+        assert!(matches!(run_transformer_block(&input, &weights, &mut cache,
+            GqaLayout::new(1, 1, 2).unwrap(), 0, 2, 10_000., 1e-5, limits()),
+            Err(TransformerBlockError::ShapeMismatch)));
+        assert_eq!(cache.len(), 0);
     }
 }
