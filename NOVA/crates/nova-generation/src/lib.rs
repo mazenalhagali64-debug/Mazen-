@@ -158,7 +158,12 @@ pub fn generate_greedy(
     if prompt_token_ids.is_empty() {
         return Err(GenerationError::Operation(OpError::ShapeMismatch));
     }
-    if layers.is_empty() || layers.len() != caches.len() {
+    if layers.is_empty() {
+        return Err(GenerationError::Transformer(
+            nova_transformer::TransformerBlockError::EmptyModel,
+        ));
+    }
+    if layers.len() != caches.len() {
         return Err(GenerationError::Transformer(
             nova_transformer::TransformerBlockError::LayerCacheCountMismatch {
                 layers: layers.len(),
