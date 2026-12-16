@@ -521,4 +521,45 @@ mod tests {
     fn enforces_vocabulary_score_alignment() {
         assert!(matches!(UnigramTokenizer::new(&["a".into()],&[]),Err(TokenizerError::ScoreCountMismatch{..})));
     }
+
+    #[test]
+    fn decode_restores_utf8_from_contiguous_byte_fallback_tokens() {
+        let mut pieces = vec!["hello ".to_string()];
+        let mut kinds = vec![GgufTokenType::Normal];
+        for byte in 0u16..=255 {
+            pieces.push(format!("<0x{:02X}>", byte));
+            kinds.push(GgufTokenType::Byte);
+        }
+        let tokenizer = UnigramTokenizer::new(&pieces, &vec![0.0; pieces.len()]).unwrap();
+        let metadata = TokenizerMetadata {
+            token_types: Some(kinds),
+            special_tokens: SpecialTokenIds::default(),
+        };
+        let ids = vec![0, 1 + 0xD8, 1 + 0xA7]; // UTF-8 bytes for Arabic letter ح
+        assert_eq!(tokenizer.decode(&ids, &pieces, &metadata).unwrap(), "hello ح");
+    }
+
+    #[test]
+    fn decode_rejects_invalid_token_ids_and_malformed_byte_runs() {
+        let mut pieces = vec!["x".to_string()];
+        let mut kinds = vec![GgufTokenType::Normal];
+        for byte in 0u16..=255 {
+            pieces.push(format!("<0x{:02X}>", byte));
+            kinds.push(GgufTokenType::Byte);
+        }
+        let tokenizer = UnigramTokenizer::new(&pieces, &vec![0.0; pieces.len()]).unwrap();
+        let metadata = TokenizerMetadata {
+            token_types: Some(kinds),
+            special_tokens: SpecialTokenIds::default(),
+        };
+        assert!(matches!(
+            tokenizer.decode(&[9999], &pieces, &metadata),
+            Err(TokenizerError::InvalidTokenId { .. })
+        ));
+        assert_eq!(
+            tokenizer.decode(&[1 + 0xFF], &pieces, &metadata),
+            Err(TokenizerError::InvalidByteSequence)
+        );
+    }
+
 }
