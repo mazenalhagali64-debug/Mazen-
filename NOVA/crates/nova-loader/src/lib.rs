@@ -135,6 +135,40 @@ mod tests {
     }
 
     #[test]
+    fn inspects_gguf_index_then_loads_selected_tensor() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"GGUF");
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        bytes.extend_from_slice(b"x");
+        bytes.extend_from_slice(&2u32.to_le_bytes());
+        bytes.extend_from_slice(&2u64.to_le_bytes());
+        bytes.extend_from_slice(&3u64.to_le_bytes());
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+
+        while bytes.len() < 96 { bytes.push(0); }
+        for value in [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+
+        let mut reader = Cursor::new(bytes);
+        let index = inspect_gguf(&mut reader).unwrap();
+        assert_eq!(index.header.tensor_count, 1);
+        assert_eq!(index.tensors.tensors.len(), 1);
+        assert_eq!(index.tensors.tensors[0].absolute_data_start, 96);
+
+        let tensor = load_tensor_f32(
+            &mut reader, &index.header, &index.tensors.tensors[0], limits(),
+        ).unwrap();
+        assert_eq!(tensor.shape(), &[3, 2]);
+        assert_eq!(tensor.as_slice(), &[1., 2., 3., 4., 5., 6.]);
+    }
+
+    #[test]
     fn loads_f32_payload_and_reverses_gguf_dimensions_for_row_major_tensor() {
         let values = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0];
         let mut bytes = Vec::new();
