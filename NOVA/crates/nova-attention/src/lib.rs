@@ -77,7 +77,7 @@ impl KVCache {
     pub fn len(&self) -> usize { self.len }
     pub fn is_empty(&self) -> bool { self.len == 0 }
     pub fn bytes_used(&self) -> usize {
-        (self.keys.capacity() + self.values.capacity()) * std::mem::size_of::<f32>()
+        (self.keys.len() + self.values.len()) * std::mem::size_of::<f32>()
     }
 
     /// Append all heads for exactly one token. Failure leaves the cache unchanged.
@@ -169,7 +169,7 @@ mod tests {
         cache.append(&[1., 2., 3., 4.], &[5., 6., 7., 8.]).unwrap();
         cache.append(&[2., 3., 4., 5.], &[6., 7., 8., 9.]).unwrap();
         assert_eq!(cache.len(), 2);
-        assert!(cache.bytes_used() >= 2 * 3 * 2 * 2 * 4);
+        assert_eq!(cache.bytes_used(), 2 * 2 * 2 * 4);
     }
 
     #[test]
@@ -198,6 +198,24 @@ mod tests {
         cache.append(&[1.], &[2.]).unwrap();
         assert_eq!(cache.append(&[3.], &[4.]), Err(AttentionError::CapacityExceeded { capacity: 1 }));
         assert_eq!(cache.len(), 1);
+    }
+
+
+    #[test]
+    fn rejects_non_finite_cache_values_and_queries() {
+        let mut cache = KVCache::new(1, 1, 2, 32).unwrap();
+        assert_eq!(cache.append(&[f32::NAN], &[1.]), Err(AttentionError::NonFiniteValue));
+        cache.append(&[1.], &[2.]).unwrap();
+        assert_eq!(cache.attend(&[f32::INFINITY], TensorLimits::default()), Err(AttentionError::NonFiniteValue));
+        assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn enforces_attention_output_tensor_budget() {
+        let mut cache = KVCache::new(2, 2, 1, 64).unwrap();
+        cache.append(&[1.; 4], &[2.; 4]).unwrap();
+        let tiny = TensorLimits { max_elements: 2, max_bytes: 8 };
+        assert!(matches!(cache.attend(&[1.; 4], tiny), Err(AttentionError::Tensor(TensorError::TooManyElements { .. }))));
     }
 
     #[test]
