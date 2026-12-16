@@ -200,7 +200,8 @@ pub fn run_transformer_block(
     append_rotated_kv(&mut staged_cache, k_tensor.as_slice(), v_tensor.as_slice(),
         position, layout, rotary_dim, theta)?;
     let attended = attend_gqa(&staged_cache, &q, layout, limits)?;
-    let projected = linear(&attended.reshape_1d(limits)?, weights.attention_output, None, limits)?;
+    let attended_flat = TensorF32::from_vec(&[q_width], attended.as_slice().to_vec(), limits)?;
+    let projected = linear(&attended_flat, weights.attention_output, None, limits)?;
     let attention_residual = residual_add(input, &projected, limits)?;
 
     let ff_normed = rms_norm(&attention_residual, weights.feed_forward_norm, epsilon, limits)?;
