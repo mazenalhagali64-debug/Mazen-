@@ -146,6 +146,7 @@ pub fn index_llama_tensors(
     }
 
     let mut feed_forward_size = None;
+    let mut kv_width = None;
     for index in 0..layer_count {
         for kind in [
             LayerTensorKind::AttentionNorm, LayerTensorKind::Query,
@@ -164,15 +165,46 @@ pub fn index_llama_tensors(
                     vec![hidden_size as u64],
                 LayerTensorKind::Query | LayerTensorKind::AttentionOutput =>
                     vec![hidden_size as u64, hidden_size as u64],
-                LayerTensorKind::Key | LayerTensorKind::Value =>
-                    vec![hidden_size as u64, dims.get(1).copied().unwrap_or(0)],
-                LayerTensorKind::FeedForwardGate | LayerTensorKind::FeedForwardUp => {
-                    if dims.len() != 2 || dims[0] != hidden_size as u64 {
+                LayerTensorKind::Key => {
+                    if dims.len() != 2 || dims[0] != hidden_size as u64 || dims[1] == 0 {
+                        return Err(MappingError::InvalidDimensions {
+                            name: tensor.name.clone(), dimensions: dims.clone(),
+                        });
+                    }
+                    kv_width = Some(dims[1]);
+                    dims.clone()
+                }
+                LayerTensorKind::Value => {
+                    if dims.len() != 2 || dims[0] != hidden_size as u64
+                        || kv_width != Some(dims[1])
+                    {
+                        return Err(MappingError::ShapeMismatch {
+                            name: tensor.name.clone(),
+                            expected: vec![hidden_size, kv_width.unwrap_or(0) as usize],
+                            actual: dims.iter().map(|&v| v as usize).collect(),
+                        });
+                    }
+                    dims.clone()
+                },
+                LayerTensorKind::FeedForwardGate => {
+                    if dims.len() != 2 || dims[0] != hidden_size as u64 || dims[1] == 0 {
                         return Err(MappingError::InvalidDimensions {
                             name: tensor.name.clone(), dimensions: dims.clone(),
                         });
                     }
                     feed_forward_size = Some(dims[1]);
+                    dims.clone()
+                }
+                LayerTensorKind::FeedForwardUp => {
+                    if dims.len() != 2 || dims[0] != hidden_size as u64
+                        || feed_forward_size != Some(dims[1])
+                    {
+                        return Err(MappingError::ShapeMismatch {
+                            name: tensor.name.clone(),
+                            expected: vec![hidden_size, feed_forward_size.unwrap_or(0) as usize],
+                            actual: dims.iter().map(|&v| v as usize).collect(),
+                        });
+                    }
                     dims.clone()
                 }
                 LayerTensorKind::FeedForwardDown => {
