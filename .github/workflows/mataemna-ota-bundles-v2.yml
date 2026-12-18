@@ -1,0 +1,58 @@
+name: Mataemna OTA bundle builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mataemna-ota-source.zip"
+      - ".github/workflows/mataemna-ota-bundles-v2.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bundles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Extract OTA-enabled source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f mataemna-ota-source.zip
+          mkdir -p "$RUNNER_TEMP/mataemna" out
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          echo "PROJECT_ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
+          echo "OTA_VERSION=1.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+      - name: Build and package all OTA bundles
+        working-directory: ${{ env.PROJECT_ROOT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --no-frozen-lockfile
+          for spec in "customer com.mataemna.customer" "cashier com.mataemna.cashier" "driver com.mataemna.driver"; do
+            read -r app app_id <<< "$spec"
+            echo "Building $app at $OTA_VERSION"
+            pnpm --filter "@mataemna/$app" build
+            npx --yes @capgo/cli@latest bundle zip "$app_id" \
+              --path "apps/$app/dist" --bundle "$OTA_VERSION" --name "$app-$OTA_VERSION" --json \
+              > "$GITHUB_WORKSPACE/out/$app-cli.json"
+            bundle="$(find . -maxdepth 1 -type f -name "$app-$OTA_VERSION*.zip" -print -quit)"
+            test -n "$bundle"
+            mv "$bundle" "$GITHUB_WORKSPACE/out/$app-$OTA_VERSION.zip"
+          done
+          printf 'OTA_VERSION=%s\n' "$OTA_VERSION" > "$GITHUB_WORKSPACE/out/README.txt"
+          printf '%s\n' 'Upload the matching ZIP in Admin > تحديث التطبيقات. Use the same version shown above.' >> "$GITHUB_WORKSPACE/out/README.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-ota-bundles
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
