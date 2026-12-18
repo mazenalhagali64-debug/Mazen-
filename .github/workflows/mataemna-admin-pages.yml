@@ -1,0 +1,68 @@
+name: Deploy Mataemna admin to GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mataemna-ota-source.zip"
+      - ".github/workflows/mataemna-admin-pages.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mataemna-admin-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Extract OTA-enabled project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f mataemna-ota-source.zip
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          echo "PROJECT_ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
+      - name: Configure relative asset paths
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/admin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("vite.config.ts")
+          s = p.read_text()
+          if "base:" not in s:
+            s = s.replace("defineConfig({", "defineConfig({ base: './',", 1)
+          p.write_text(s)
+          PY
+      - name: Build admin panel
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm --filter @mataemna/admin build
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.PROJECT_ROOT }}/apps/admin/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
