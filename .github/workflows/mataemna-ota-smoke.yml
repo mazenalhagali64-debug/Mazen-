@@ -1,4 +1,4 @@
-name: Mataemna OTA endpoint smoke test
+name: Mataemna OTA end-to-end smoke test
 
 on:
   workflow_dispatch:
@@ -11,23 +11,25 @@ permissions:
   contents: read
 
 jobs:
-  smoke:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Check OTA update decision endpoint
+      - name: Check update endpoint, download URL and bundle checksum
         shell: bash
+        env:
+          SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
         run: |
           set -euo pipefail
-          response="$(curl --fail-with-body -sS -X POST "https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-check" \
-            -H "Content-Type: application/json" \
-            -d '{"app_id":"com.mataemna.customer","device_id":"ota-smoke-device-123456","version_build":"1.0","version_name":"builtin"}')"
-          echo "$response"
-          echo "$response" | grep -q "No update available"
-      - name: Check anonymous stats endpoint
-        shell: bash
-        run: |
-          set -euo pipefail
-          response="$(curl --fail-with-body -sS -X POST "https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-stats" \
-            -H "Content-Type: application/json" -d '{}')"
-          echo "$response"
-          echo "$response" | grep -q '"ok":true'
+          endpoint="https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-check"
+          for spec in "customer com.mataemna.customer" "cashier com.mataemna.cashier" "driver com.mataemna.driver"; do
+            read -r app app_id <<< "$spec"
+            body="$(jq -n --arg app_id "$app_id" --arg device_id "ota-smoke-$app-20261218" '{app_id:$app_id,device_id:$device_id,channel:"stable",version_build:"1.0.0",version_name:"builtin"}')"
+            response="$(curl --retry 3 --retry-all-errors -fsS "$endpoint" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d "$body")"
+            echo "$response" | jq -e '.version == "1.0.15" and (.url | startswith("https://raw.githubusercontent.com/mazenalhagali64-debug/Mazen-/main/mataemna-ota/releases/")) and (.checksum | test("^[0-9a-f]{64}$"))'
+            url="$(echo "$response" | jq -r '.url')"
+            checksum="$(echo "$response" | jq -r '.checksum')"
+            curl --retry 3 --retry-all-errors -fsSL "$url" -o "/tmp/$app.zip"
+            echo "$checksum  /tmp/$app.zip" | sha256sum -c -
+            unzip -tq "/tmp/$app.zip"
+            echo "PASS: $app OTA endpoint + download + SHA-256 + ZIP integrity"
+          done
