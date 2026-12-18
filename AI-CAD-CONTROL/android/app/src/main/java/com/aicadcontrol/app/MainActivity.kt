@@ -106,7 +106,7 @@ class MainActivity : Activity() {
             file.writeText(contents, Charsets.UTF_8)
             val uri = FileProvider.getUriForFile(this, "$packageName.provider", file)
             val view = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/dxf")
+                setDataAndType(uri, "image/vnd.dxf")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(Intent.createChooser(view, "فتح الرسم في DWG FastView"))
@@ -174,7 +174,7 @@ class MainActivity : Activity() {
                     file.writeText(contents, Charsets.UTF_8)
                     val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.provider", file)
                     val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/dxf"
+                        type = "image/vnd.dxf"
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
