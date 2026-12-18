@@ -1,4 +1,5 @@
 name: Mataemna Android OTA Test APKs
+# QA rerun: verify customer, cashier, and driver Android builds
 
 on:
   workflow_dispatch:
