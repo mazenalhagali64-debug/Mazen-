@@ -1,0 +1,34 @@
+name: Export Mataemna source for backend inspection
+
+on:
+  push:
+    branches:
+      - mataemna-backend-inspection
+    paths:
+      - '.github/workflows/export-mataemna-source.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract original source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p export
+          unzip -q "mataemna (1).zip" -d export/source
+          test -f export/source/supabase/migrations/0001_schema.sql
+          test -f export/source/supabase/functions/admin-api/index.ts
+          echo "Source archive extracted; file count:"
+          find export/source -type f | wc -l
+      - name: Upload source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-source-snapshot
+          path: export/source/
+          if-no-files-found: error
+          retention-days: 3
