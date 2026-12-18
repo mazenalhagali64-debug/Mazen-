@@ -71,6 +71,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mataemna-whatsapp-otp-preflight
-          path: report/otp-preflight.txt
+          path: report/*
           if-no-files-found: error
           retention-days: 7
