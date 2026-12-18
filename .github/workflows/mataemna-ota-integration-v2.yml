@@ -56,11 +56,11 @@ jobs:
             main = Path(f"apps/{app}/src/main.tsx")
             source = main.read_text()
             if "@capgo/capacitor-updater" not in source:
-              source = "import { useEffect } from 'react'\\nimport { Capacitor } from '@capacitor/core'\\nimport { CapacitorUpdater } from '@capgo/capacitor-updater'\\n" + source
+              source = "import { useEffect } from 'react'\nimport { Capacitor } from '@capacitor/core'\nimport { CapacitorUpdater } from '@capgo/capacitor-updater'\n" + source
             if "AppBootstrap" not in source:
               source = source.replace(
                 "createRoot(document.getElementById('root')!).render(<App />)",
-                "function AppBootstrap() { useEffect(() => { if (Capacitor.isNativePlatform()) void CapacitorUpdater.notifyAppReady() }, []); return <App /> }\\ncreateRoot(document.getElementById('root')!).render(<AppBootstrap />)"
+                "function AppBootstrap() { useEffect(() => { if (Capacitor.isNativePlatform()) void CapacitorUpdater.notifyAppReady() }, []); return <App /> }\ncreateRoot(document.getElementById('root')!).render(<AppBootstrap />)"
               )
             main.write_text(source)
             config = Path(f"apps/{app}/capacitor.config.ts")
