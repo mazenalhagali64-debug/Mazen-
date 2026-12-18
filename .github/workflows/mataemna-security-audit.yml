@@ -1,0 +1,63 @@
+name: Mataemna Security Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mataemna*.zip"
+      - ".github/workflows/mataemna-security-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan Mataemna source archive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.2.2
+
+      - name: Extract application archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -print | sort | tail -n 1)"
+          test -n "$archive" || { echo "::error::No Mataemna archive found"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/mataemna" security-report
+          unzip -q "$archive" -d "$RUNNER_TEMP/mataemna"
+          echo "Scanned archive: $archive"
+          find "$RUNNER_TEMP/mataemna" -type f | wc -l | awk '{print "Extracted files: " $1}'
+
+      - name: Trivy vulnerability, misconfiguration and secret scan
+        id: trivy
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$RUNNER_TEMP/mataemna:/work:ro" \
+            -v "$GITHUB_WORKSPACE/security-report:/report" \
+            aquasec/trivy:0.58.2 fs \
+            --scanners vuln,misconfig,secret \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --format json \
+            --output /report/trivy.json \
+            /work
+
+      - name: Publish scan report
+        if: always()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: mataemna-security-audit-report
+          path: security-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Fail if high or critical findings exist
+        if: steps.trivy.outcome == 'failure'
+        run: |
+          echo "::error::Trivy found HIGH/CRITICAL vulnerabilities, misconfigurations, or secrets. Review the uploaded report."
+          exit 1
