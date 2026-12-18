@@ -1,3 +1,4 @@
+// Mataemna restaurant onboarding component — production build source.
 function Rests() {
   const [list, setList] = useState<any[]>([])
   const [message, setMessage] = useState('')
