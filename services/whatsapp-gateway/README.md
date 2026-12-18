@@ -47,6 +47,21 @@ Do not deploy the QR transport on a free host unless its current terms provide:
 
 A sleeping service or ephemeral filesystem is a hard blocker because it can disconnect the WhatsApp account or lose its session. GitHub Actions and Supabase Edge Functions are not substitutes for this long-running connection.
 
-## Provider decision
+## Selected experimental transport
 
-The preferred production route is the official WhatsApp Business Platform API where its onboarding, policy, and pricing are acceptable. A WhatsApp Web/Linked Devices automation library is unofficial and can trigger account restrictions; this scaffold does not silently enable one. Any such provider must be reviewed and explicitly selected before implementation.
+For the requested Linked Devices QR experiment, the candidate transport is `@whiskeysockets/baileys`. It is unofficial, is not affiliated with WhatsApp, and may stop working or cause account restrictions. This is an opt-in experiment for the single dedicated test number only; it is not approved for production or bulk messaging.
+
+The current Baileys documentation requires Node.js 20+ and explicitly warns that its `useMultiFileAuthState` helper is not recommended for production. Therefore this gateway must not use that helper for a deployed account. Implement a custom encrypted auth store (credentials and Signal keys together), with durable writes and a key held only in deployment secrets, before opening a real QR session.
+
+References:
+- https://baileys.wiki/quickstart
+- https://baileys.wiki/authentication/session-management
+
+## Implementation gates
+
+1. Build and test the custom encrypted auth store.
+2. Add an authenticated QR/status API with strict admin authorization and short QR expiry.
+3. Add OTP delivery only after the customer flow creates a server-side challenge; hash OTPs, expire them, and enforce resend/attempt limits.
+4. Run automated unit tests and a real end-to-end test using the dedicated test number.
+5. Deploy only to a continuously running host with durable private storage. No free sleeping host is to be presented as reliable.
+6. Keep the official WhatsApp Business Platform as the recommended production option.
