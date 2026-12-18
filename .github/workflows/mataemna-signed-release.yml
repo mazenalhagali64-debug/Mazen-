@@ -1,4 +1,5 @@
 name: Mataemna Signed Android APKs
+# Re-run signing after the single-secret setup
 
 on:
   push:
