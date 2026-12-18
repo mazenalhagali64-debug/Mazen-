@@ -1,0 +1,44 @@
+name: Mataemna backend deployment readiness
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-backend-readiness.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -printf '%f\n' | sort | tail -n 1)"
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q "$archive" -d "$RUNNER_TEMP/mataemna"
+          echo "ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
+      - name: Report backend artifacts and security rules
+        working-directory: ${{ runner.temp }}/mataemna
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== ENV TEMPLATE ==="
+          sed -E 's/=.*/=[REDACTED]/' .env.example || true
+          echo "=== MIGRATION SUMMARY ==="
+          grep -Ein '^(create table|create or replace function|create function|alter table|create policy|drop policy|grant |revoke |create trigger|create type|create index|alter publication)' supabase/migrations/*.sql || true
+          echo "=== MIGRATION FULL ==="
+          cat supabase/migrations/*.sql
+          echo "=== SHARED CLIENT ==="
+          cat packages/shared/src/index.ts
+          echo "=== CUSTOMER AUTH ==="
+          cat apps/customer/src/auth.ts
+          echo "=== SUPABASE TOML ==="
+          cat supabase/config.toml 2>/dev/null || echo "MISSING supabase/config.toml"
+          echo "=== ALL APP ENV REFERENCES ==="
+          grep -RInE 'import\.meta\.env|process\.env|VITE_[A-Z0-9_]+' apps packages --exclude-dir=node_modules --exclude-dir=dist || true
