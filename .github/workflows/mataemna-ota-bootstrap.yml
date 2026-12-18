@@ -13,10 +13,6 @@ permissions:
 jobs:
   ota-bootstrap:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [customer, cashier, driver]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -39,46 +35,48 @@ jobs:
           unzip -q "$archive" -d work
           root="$PWD/work"
           if [ ! -f "$root/pnpm-workspace.yaml" ]; then
-            found="$(find "$root" -mindepth 2 -maxdepth 6 -path '*/apps/${{ matrix.app }}/package.json' -print -quit)"
+            found="$(find "$root" -mindepth 2 -maxdepth 6 -path '*/apps/customer/package.json' -print -quit)"
             test -n "$found"
             root="$(dirname "$(dirname "$(dirname "$found")")")"
           fi
-          test -f "$root/apps/${{ matrix.app }}/src/App.tsx"
+          test -f "$root/apps/customer/src/App.tsx"
           mkdir -p "$root/supabase/migrations"
           cp supabase/migrations/0005_ota_release_registry.sql "$root/supabase/migrations/0005_ota_release_registry.sql"
           echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
-      - name: Add signed OTA runtime to selected app
+      - name: Add signed OTA runtime to all three apps
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os
+          import json
+          import os
           from pathlib import Path
           root = Path(os.environ["PROJECT_ROOT"])
-          app = os.environ["APP_NAME"]
-          package = root / "apps" / app / "package.json"
-          data = json.loads(package.read_text())
-          data.setdefault("dependencies", {})["@capawesome/capacitor-live-update"] = "7.4.0"
-          package.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-          config = root / "apps" / app / "capacitor.config.ts"
-          s = config.read_text()
-          if "LiveUpdate:" not in s:
-              s = s.replace("const config: CapacitorConfig = {", """const config: CapacitorConfig = {
+          for app in ("customer", "cashier", "driver"):
+              package = root / "apps" / app / "package.json"
+              data = json.loads(package.read_text())
+              data.setdefault("dependencies", {})["@capawesome/capacitor-live-update"] = "7.4.0"
+              package.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+              config = root / "apps" / app / "capacitor.config.ts"
+              s = config.read_text()
+              if "LiveUpdate:" not in s:
+                  s = s.replace("const config: CapacitorConfig = {", """const config: CapacitorConfig = {
             plugins: { LiveUpdate: {
               ...(process.env.VITE_OTA_PUBLIC_KEY ? { publicKey: process.env.VITE_OTA_PUBLIC_KEY } : {}),
               readyTimeout: 10000,
               autoBlockRolledBackBundles: true,
               autoUpdateStrategy: 'none'
             } },""")
-          config.write_text(s)
-          src = root / "apps" / app / "src" / "App.tsx"
-          s = src.read_text()
-          if "@capawesome/capacitor-live-update" not in s:
-              s = "import { Capacitor } from '@capacitor/core'\nimport { LiveUpdate } from '@capawesome/capacitor-live-update'\n" + s
-          if "MATAEMNA_OTA_BOOTSTRAP" not in s:
-              marker = "export default function App() {"
-              if marker not in s: raise SystemExit(f"Cannot locate App component in {src}")
-              effect = """export default function App() {
+              config.write_text(s)
+              src = root / "apps" / app / "src" / "App.tsx"
+              s = src.read_text()
+              if "@capawesome/capacitor-live-update" not in s:
+                  s = "import { Capacitor } from '@capacitor/core'\nimport { LiveUpdate } from '@capawesome/capacitor-live-update'\n" + s
+              if "MATAEMNA_OTA_BOOTSTRAP" not in s:
+                  marker = "export default function App() {"
+                  if marker not in s:
+                      raise SystemExit(f"Cannot locate App component in {src}")
+                  effect = """export default function App() {
             // MATAEMNA_OTA_BOOTSTRAP: signed, native-compatible web bundle updates.
             useEffect(() => {
               let cancelled = false
@@ -117,14 +115,14 @@ jobs:
               return () => { cancelled = true }
             }, [])
           """
-              effect = effect.replace("APPKEY", app)
-              s = s.replace(marker, effect)
-          src.write_text(s)
-          print(f"OTA client patched: {app}")
+                  s = s.replace(marker, effect.replace("APPKEY", app))
+              src.write_text(s)
+              print(f"OTA client patched: {app}")
           PY
-        env:
-          APP_NAME: ${{ matrix.app }}
-      - name: Install dependencies and build Android app
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: pnpm install --no-frozen-lockfile
+      - name: Build all Android apps
         shell: bash
         env:
           VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
@@ -132,21 +130,23 @@ jobs:
           VITE_OTA_PUBLIC_KEY: ${{ secrets.VITE_OTA_PUBLIC_KEY }}
         run: |
           set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/ota-output"
           cd "$PROJECT_ROOT"
-          pnpm install --no-frozen-lockfile
-          cd "apps/${{ matrix.app }}"
-          pnpm build
-          if [ ! -d android ]; then pnpm exec cap add android; fi
-          pnpm exec cap sync android
-          cd android
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
-          apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
-          test -n "$apk"
-          cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-ota-bootstrap-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-ota-bootstrap-debug.apk"
-      - name: Package updated source
-        if: matrix.app == 'customer'
+          for app in customer cashier driver; do
+            echo "Building $app"
+            cd "$PROJECT_ROOT/apps/$app"
+            pnpm build
+            if [ ! -d android ]; then pnpm exec cap add android; fi
+            pnpm exec cap sync android
+            cd android
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+            apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+            test -n "$apk"
+            cp "$apk" "$GITHUB_WORKSPACE/ota-output/mataemna-$app-ota-bootstrap-debug.apk"
+            sha256sum "$GITHUB_WORKSPACE/ota-output/mataemna-$app-ota-bootstrap-debug.apk"
+          done
+      - name: Package and commit updated source
         shell: bash
         run: |
           set -euo pipefail
@@ -160,7 +160,7 @@ jobs:
           git push
       - uses: actions/upload-artifact@v4
         with:
-          name: mataemna-${{ matrix.app }}-ota-bootstrap-debug
-          path: mataemna-${{ matrix.app }}-ota-bootstrap-debug.apk
+          name: mataemna-ota-bootstrap-debug-apks
+          path: ota-output/*.apk
           if-no-files-found: error
           retention-days: 14
