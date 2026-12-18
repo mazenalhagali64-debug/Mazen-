@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -printf '%f\\n' | sort | tail -n 1)"
+          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -print | sort | tail -n 1)"
           test -n "$archive"
           mkdir -p "$RUNNER_TEMP/mataemna"
           unzip -q "$archive" -d "$RUNNER_TEMP/mataemna"
