@@ -60,10 +60,10 @@ jobs:
           if any(not bundle.get(k) for k in required):
               raise SystemExit("Signing bundle is incomplete")
           with open(os.environ["GITHUB_ENV"], "a") as f:
-              f.write("KEYSTORE_B64=" + bundle["keystore_base64"] + "\\n")
-              f.write("STORE_PASSWORD=" + bundle["keystore_password"] + "\\n")
-              f.write("KEY_ALIAS=" + bundle["key_alias"] + "\\n")
-              f.write("KEY_PASSWORD=" + bundle["key_password"] + "\\n")
+              f.write("KEYSTORE_B64=" + bundle["keystore_base64"] + "\n")
+              f.write("STORE_PASSWORD=" + bundle["keystore_password"] + "\n")
+              f.write("KEY_ALIAS=" + bundle["key_alias"] + "\n")
+              f.write("KEY_PASSWORD=" + bundle["key_password"] + "\n")
           PY
       - name: Setup Node
         uses: actions/setup-node@v4
