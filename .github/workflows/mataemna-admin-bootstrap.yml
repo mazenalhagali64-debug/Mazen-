@@ -1,0 +1,127 @@
+name: Mataemna admin bootstrap and build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-admin-bootstrap.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Extract original project archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="mataemna (4).zip"
+          test -f "$archive"
+          mkdir -p work
+          unzip -q "$archive" -d work
+          root="$PWD/work"
+          if [ ! -f "$root/pnpm-workspace.yaml" ]; then
+            found="$(find "$root" -mindepth 2 -maxdepth 6 -path '*/apps/admin/package.json' -print -quit)"
+            test -n "$found"
+            root="$(dirname "$(dirname "$(dirname "$found")")")"
+          fi
+          echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Add secure first-admin signup and login bootstrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["PROJECT_ROOT"]) / "apps/admin/src/App.tsx"
+          s = p.read_text()
+          start = s.index("function Login() {")
+          end = s.index("\nconst TABS:", start)
+          replacement = r"""function Login() {
+            const ADMIN_EMAIL = 'mazenalhagali64@gmail.com'
+            const [p, setP] = useState('')
+            const [m, setM] = useState('')
+            const [busy, setBusy] = useState(false)
+            const [signup, setSignup] = useState(false)
+            const bootstrap = async () => {
+              const { error } = await supabase.functions.invoke('bootstrap-admin', { body: {} })
+              if (error) {
+                let detail = ''
+                try { detail = (await (error as any).context?.json?.())?.error || '' } catch {}
+                throw new Error(detail || 'تعذّر تفعيل صلاحية المدير.')
+              }
+            }
+            const go = async () => {
+              setM('')
+              if (p.length < 8) { setM('كلمة السر يجب أن تكون 8 أحرف على الأقل.'); return }
+              setBusy(true)
+              try {
+                if (signup) {
+                  const { data, error } = await supabase.auth.signUp({
+                    email: ADMIN_EMAIL,
+                    password: p,
+                    options: { emailRedirectTo: window.location.origin }
+                  })
+                  if (error) throw error
+                  if (data.session) {
+                    await bootstrap()
+                    setM('تم إنشاء الحساب وتفعيل المدير. جارٍ فتح اللوحة…')
+                  } else {
+                    setM('تم إنشاء طلب الحساب. افتح رسالة التأكيد التي أرسلها Supabase إلى بريدك، ثم ارجع وسجّل الدخول.')
+                  }
+                } else {
+                  const { data, error } = await supabase.auth.signInWithPassword({ email: ADMIN_EMAIL, password: p })
+                  if (error) throw error
+                  if (!data.session) throw new Error('لم يتم إنشاء جلسة دخول.')
+                  await bootstrap()
+                  setM('تم التحقق من صلاحية المدير. جارٍ فتح اللوحة…')
+                }
+              } catch (e) {
+                setM((e as Error).message || 'تعذّر إكمال العملية.')
+              } finally { setBusy(false) }
+            }
+            return (<><header className="hero"><h1>لوحة الأدمن</h1></header><div className="pad app">
+              <p className="muted">حساب المدير الأول المصرّح به</p>
+              <label>البريد الإلكتروني</label><input type="email" value={ADMIN_EMAIL} readOnly />
+              <label>كلمة السر</label><input type="password" autoComplete={signup ? 'new-password' : 'current-password'} value={p} onChange={x => setP(x.target.value)} placeholder="8 أحرف على الأقل" />
+              {m && <div className="err">{m}</div>}
+              <button className="cta" style={{ width: '100%' }} disabled={busy} onClick={go}>{busy ? 'جارٍ التنفيذ…' : signup ? 'إنشاء حساب المدير' : 'دخول وتفعيل المدير'}</button>
+              <button className="ghost" style={{ width: '100%', marginTop: 10 }} disabled={busy} onClick={() => { setSignup(!signup); setM('') }}>{signup ? 'لدي حساب بالفعل — دخول' : 'إنشاء حساب المدير الأول'}</button>
+            </div></>)
+          }
+          """
+          p.write_text(s[:start] + replacement + s[end:])
+          print(f"Patched {p}")
+          PY
+      - name: Install dependencies and build admin
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT"
+          pnpm install --no-frozen-lockfile
+          pnpm --filter @mataemna/admin build
+      - name: Package patched source and admin build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          cd "$PROJECT_ROOT"
+          zip -qr "$GITHUB_WORKSPACE/output/mataemna-admin-bootstrap-source.zip" . -x "**/node_modules/**" "**/.git/**" "**/android/.gradle/**"
+          cp -r apps/admin/dist "$GITHUB_WORKSPACE/output/admin-web"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-admin-bootstrap
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
