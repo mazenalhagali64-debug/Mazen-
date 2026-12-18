@@ -22,8 +22,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.13.1"
-          cache: npm
-          cache-dependency-path: services/whatsapp-gateway/package.json
       - name: Install dependencies
         working-directory: services/whatsapp-gateway
         run: npm install --ignore-scripts=false
