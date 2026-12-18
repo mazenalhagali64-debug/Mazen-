@@ -1,0 +1,105 @@
+name: Mataemna production readiness audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-production-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract application source
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -printf '%f\n' | sort | tail -n 1)"
+          test -n "$archive"
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q "$archive" -d "$RUNNER_TEMP/mataemna"
+          root="$RUNNER_TEMP/mataemna"
+          if [ ! -f "$root/pnpm-workspace.yaml" ]; then
+            found="$(find "$root" -mindepth 2 -maxdepth 5 -path '*/apps/customer/package.json' -print -quit)"
+            test -n "$found"
+            root="$(dirname "$(dirname "$(dirname "$found")")")"
+          fi
+          echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+          echo "Archive=$archive"
+          echo "Project root=$root"
+          echo "Top-level entries:"
+          find "$root" -maxdepth 2 -mindepth 1 -type d | sed "s#$root/##" | sort | head -150
+          echo "App manifests:"
+          find "$root/apps" -maxdepth 3 -name package.json -print 2>/dev/null | sort
+          echo "Backend / Supabase files:"
+          find "$root" -maxdepth 5 \( -iname '*supabase*' -o -iname '*schema*' -o -iname '*migration*' -o -iname '*edge*' -o -iname '*server*' -o -name '.env*' \) -print | sed "s#$root/##" | head -250
+      - name: Check production configuration without exposing values
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
+          APP_URL_CUSTOMER: ${{ secrets.APP_URL_CUSTOMER }}
+          APP_URL_CASHIER: ${{ secrets.APP_URL_CASHIER }}
+          APP_URL_DRIVER: ${{ secrets.APP_URL_DRIVER }}
+        run: |
+          python3 - <<'PY'
+          import os
+          names = ["SUPABASE_URL","SUPABASE_ANON_KEY","TURNSTILE_SITE_KEY","APP_URL_CUSTOMER","APP_URL_CASHIER","APP_URL_DRIVER"]
+          for name in names:
+              value = os.getenv(name, "")
+              print(f"{name}: {'SET' if value.strip() else 'MISSING'}")
+          url = os.getenv("SUPABASE_URL", "").strip()
+          key = os.getenv("SUPABASE_ANON_KEY", "").strip()
+          print("SUPABASE_URL_FORMAT:", "OK" if url.startswith("https://") and ".supabase.co" in url else "INVALID_OR_MISSING")
+          print("SUPABASE_ANON_KEY_FORMAT:", "OK" if key.count(".") == 2 and len(key) > 80 else "INVALID_OR_MISSING")
+          PY
+      - name: Inspect client integrations (redacted)
+        shell: bash
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          roots = [p for p in ("apps","packages","supabase","backend","server") if os.path.isdir(p)]
+          pats = re.compile(r"createClient|SUPABASE_URL|SUPABASE_ANON_KEY|import\.meta\.env|process\.env|localhost|127\.0\.0\.1|https?://|\.auth\.|\.from\(|\.rpc\(|\.channel\(|fetch\(", re.I)
+          exts = (".ts",".tsx",".js",".jsx",".json",".env",".sql",".toml")
+          count = 0
+          for root in roots:
+              for base, dirs, files in os.walk(root):
+                  dirs[:] = [d for d in dirs if d not in ("node_modules","dist","build",".git","android","ios")]
+                  for name in files:
+                      if not name.endswith(exts) or name.endswith((".map",".lock")): continue
+                      path = os.path.join(base,name)
+                      try:
+                          lines = open(path,encoding="utf-8").read().splitlines()
+                      except Exception:
+                          continue
+                      for i,line in enumerate(lines,1):
+                          if pats.search(line):
+                              safe = re.sub(r'(?i)(service_role|secret|password|token|anon_key)(\s*[:=]\s*)[\'"\x60]?[^\s,;\'"\x60]+',r'\1\2[REDACTED]',line.strip())
+                              if len(safe)>240: safe=safe[:240]+"..."
+                              print(f"{path}:{i}: {safe}")
+                              count += 1
+                              if count >= 300: break
+                  if count >= 300: break
+              if count >= 300: break
+          print("MATCHES_PRINTED:",count)
+          PY
+      - name: Validate workspace and compile apps
+        shell: bash
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: |
+          set -euo pipefail
+          node --version
+          corepack enable
+          corepack prepare pnpm@9 --activate
+          pnpm install --no-frozen-lockfile
+          for app in customer cashier driver; do
+            echo "=== BUILD $app ==="
+            pnpm --dir "apps/$app" build
+          done
