@@ -65,9 +65,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unzip -l "mataemna-${{ matrix.app }}-ota-debug.apk" > apk-files.txt
-          grep -q "CapacitorUpdater" apk-files.txt
-          sha256sum "mataemna-${{ matrix.app }}-ota-debug.apk"
+          apk="mataemna-${{ matrix.app }}-ota-debug.apk"
+          found=0
+          while read -r dex; do
+            if unzip -p "$apk" "$dex" | strings | grep -qi "CapacitorUpdater"; then found=1; fi
+          done < <(unzip -Z1 "$apk" | grep -E '^classes[0-9]*\\.dex
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-${{ matrix.app }}-ota-debug-apk
+          path: mataemna-${{ matrix.app }}-ota-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+)
+          test "$found" -eq 1
+          sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: mataemna-${{ matrix.app }}-ota-debug-apk
