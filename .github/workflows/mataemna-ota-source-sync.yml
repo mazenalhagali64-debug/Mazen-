@@ -171,7 +171,7 @@ jobs:
           import hashlib, json, os
           from pathlib import Path
           root = Path(os.environ["GITHUB_WORKSPACE"])
-          version = os.environ["OTA_VERSION"]
+          version = "1.0." + os.environ["GITHUB_RUN_NUMBER"]
           items = []
           for app in ("customer", "cashier", "driver"):
               p = root / "mataemna-ota" / "releases" / f"{app}-{version}.zip"
