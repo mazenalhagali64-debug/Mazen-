@@ -1,0 +1,96 @@
+name: Deploy Mataemna admin with enhanced restaurant form
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "patches/mataemna-admin/**"
+      - ".github/workflows/mataemna-admin-restaurants.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mataemna-admin-restaurant-pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: \${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extract patched Mataemna source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f mataemna-admin-bootstrap-source.zip
+          mkdir -p work
+          unzip -q mataemna-admin-bootstrap-source.zip -d work
+          root="$PWD/work"
+          if [ ! -f "$root/pnpm-workspace.yaml" ]; then
+            found="$(find "$root" -mindepth 2 -maxdepth 6 -path '*/apps/admin/package.json' -print -quit)"
+            test -n "$found"
+            root="$(dirname "$(dirname "$(dirname "$found")")")"
+          fi
+          echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Apply restaurant onboarding UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["PROJECT_ROOT"])
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          app = root / "apps/admin/src/App.tsx"
+          source = app.read_text()
+          start = source.index("function Rests() {")
+          end = source.index("\nfunction Reports() {", start)
+          replacement = (workspace / "patches/mataemna-admin/Rests.tsx").read_text().rstrip()
+          app.write_text(source[:start] + replacement + source[end:])
+          styles = root / "apps/admin/src/styles.css"
+          styles.write_text(styles.read_text() + "\n" + (workspace / "patches/mataemna-admin/restaurant-admin.css").read_text())
+          print("Applied restaurant form, edit flow, delivery and schedule fields.")
+          PY
+      - name: Install and build admin
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT"
+          pnpm install --no-frozen-lockfile
+          pnpm --filter @mataemna/admin run build -- --base=/Mazen/
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdWIiLCJyZWYiOiJvaHl3a2J5aXFsa25 0aGRnZXRwZCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk3NjA4ODM4LCJleHAiOjIxMTMxODQ4MzZ9.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
+      - name: Fix Pages asset paths
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("$PROJECT_ROOT/apps/admin/dist/index.html")
+          s = p.read_text().replace('src="/assets/', 'src="./assets/').replace('href="/assets/', 'href="./assets/')
+          p.write_text(s)
+          PY
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: \${{ env.PROJECT_ROOT }}/apps/admin/dist
+          name: github-pages-\${{ github.run_id }}
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-\${{ github.run_id }}
