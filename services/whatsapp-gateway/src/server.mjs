@@ -2,10 +2,9 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import { timingSafeEqual } from 'node:crypto'
 import QRCode from 'qrcode'
 import makeWASocket, { DisconnectReason, useSqliteAuthState } from '@whiskeysockets/baileys'
-import { safeTokenMatch } from './security.mjs'
+import { safeTokenMatch, isWithinDirectory } from './security.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
 const HOST = process.env.HOST || '0.0.0.0'
@@ -19,7 +18,7 @@ if (Buffer.byteLength(ADMIN_TOKEN) < 32) throw new Error('GATEWAY_ADMIN_TOKEN mu
 if (STORAGE_AT_REST !== 'encrypted-volume') {
   throw new Error('Refusing to start: mount an encrypted private volume and set SESSION_STORAGE_AT_REST=encrypted-volume')
 }
-if (!SESSION_DB.startsWith(SESSION_DIR + path.sep)) throw new Error('SESSION_DB_PATH must be inside SESSION_DIR')
+if (!isWithinDirectory(SESSION_DB, SESSION_DIR)) throw new Error('SESSION_DB_PATH must be inside SESSION_DIR')
 
 await fs.mkdir(SESSION_DIR, { recursive: true, mode: 0o700 })
 await fs.chmod(SESSION_DIR, 0o700)
