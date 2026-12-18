@@ -82,6 +82,27 @@ jobs:
       - name: Install dependencies
         working-directory: ${{ env.PROJECT_ROOT }}
         run: pnpm install --no-frozen-lockfile
+      - name: Verify live Supabase backend and schema
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL" || { echo "::error::VITE_SUPABASE_URL is missing; refusing to build a disconnected release"; exit 1; }
+          test -n "$SUPABASE_ANON_KEY" || { echo "::error::VITE_SUPABASE_ANON_KEY is missing; refusing to build a disconnected release"; exit 1; }
+          python3 - <<'PY'
+          import os, urllib.parse
+          u = urllib.parse.urlparse(os.environ["SUPABASE_URL"].strip())
+          if u.scheme != "https" or not u.netloc:
+              raise SystemExit("VITE_SUPABASE_URL must be a valid HTTPS URL")
+          if any(c.isspace() for c in os.environ["SUPABASE_ANON_KEY"]):
+              raise SystemExit("VITE_SUPABASE_ANON_KEY contains whitespace")
+          PY
+          for endpoint in auth/v1/health rest/v1/restaurants?select=id\&limit=0 rest/v1/menu_items?select=id\&limit=0 rest/v1/orders?select=id\&limit=0 rest/v1/app_settings?select=key\&limit=0; do
+            curl --fail --silent --show-error --max-time 20 -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/$endpoint" >/dev/null
+          done
+          echo "Supabase is reachable and the application schema tables are present."
       - name: Build web app and sync Capacitor
         working-directory: ${{ env.PROJECT_ROOT }}
         shell: bash
