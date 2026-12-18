@@ -1,0 +1,76 @@
+name: Mataemna OTA native APK verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-ota-native-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer, cashier, driver]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Extract OTA-enabled project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f mataemna-ota-source.zip
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          test -f "$RUNNER_TEMP/mataemna/pnpm-workspace.yaml"
+          echo "PROJECT_ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: pnpm install --no-frozen-lockfile
+      - name: Build web app and sync native updater
+        working-directory: ${{ env.PROJECT_ROOT }}
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
+        run: |
+          set -euo pipefail
+          cd "apps/${{ matrix.app }}"
+          pnpm build
+          if [ ! -d android ]; then pnpm exec cap add android; fi
+          pnpm exec cap sync android
+      - name: Assemble debug APK
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-ota-debug.apk"
+      - name: Verify OTA plugin is packaged
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -l "mataemna-${{ matrix.app }}-ota-debug.apk" > apk-files.txt
+          grep -q "CapacitorUpdater" apk-files.txt
+          sha256sum "mataemna-${{ matrix.app }}-ota-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-${{ matrix.app }}-ota-debug-apk
+          path: mataemna-${{ matrix.app }}-ota-debug.apk
+          if-no-files-found: error
+          retention-days: 14
