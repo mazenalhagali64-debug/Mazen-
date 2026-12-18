@@ -1,4 +1,4 @@
-name: Deploy Mataemna admin to GitHub Pages
+name: Deploy Mataemna admin OTA control panel to GitHub Pages
 
 on:
   workflow_dispatch:
