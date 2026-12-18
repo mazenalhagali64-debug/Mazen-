@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - uses: pnpm/action-setup@v4
         with:
           version: 9
@@ -41,12 +41,14 @@ jobs:
             read -r app app_id <<< "$spec"
             echo "Building $app at $OTA_VERSION"
             pnpm --filter "@mataemna/$app" build
+            cd "apps/$app"
             npx --yes @capgo/cli@latest bundle zip "$app_id" \
-              --path "apps/$app/dist" --bundle "$OTA_VERSION" --name "$app-$OTA_VERSION" --json \
+              --path dist --bundle "$OTA_VERSION" --name "$app-$OTA_VERSION" --json \
               > "$GITHUB_WORKSPACE/out/$app-cli.json"
             bundle="$(find . -maxdepth 1 -type f -name "$app-$OTA_VERSION*.zip" -print -quit)"
             test -n "$bundle"
             mv "$bundle" "$GITHUB_WORKSPACE/out/$app-$OTA_VERSION.zip"
+            cd "$PROJECT_ROOT"
           done
           printf 'OTA_VERSION=%s\n' "$OTA_VERSION" > "$GITHUB_WORKSPACE/out/README.txt"
           printf '%s\n' 'Upload the matching ZIP in Admin > تحديث التطبيقات. Use the same version shown above.' >> "$GITHUB_WORKSPACE/out/README.txt"
