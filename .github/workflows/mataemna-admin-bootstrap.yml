@@ -8,7 +8,7 @@ on:
       - ".github/workflows/mataemna-admin-bootstrap.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   admin:
@@ -110,6 +110,9 @@ jobs:
           cd "$PROJECT_ROOT"
           pnpm install --no-frozen-lockfile
           pnpm --filter @mataemna/admin build
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       - name: Package patched source and admin build
         shell: bash
         run: |
@@ -118,6 +121,13 @@ jobs:
           cd "$PROJECT_ROOT"
           zip -qr "$GITHUB_WORKSPACE/output/mataemna-admin-bootstrap-source.zip" . -x "**/node_modules/**" "**/.git/**" "**/android/.gradle/**"
           cp -r apps/admin/dist "$GITHUB_WORKSPACE/output/admin-web"
+          cp "$GITHUB_WORKSPACE/output/mataemna-admin-bootstrap-source.zip" "$GITHUB_WORKSPACE/mataemna-admin-bootstrap-source.zip"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mataemna-admin-bootstrap-source.zip
+          git commit -m "build(mataemna): add first admin signup flow" || echo "Source archive unchanged"
+          git push
       - uses: actions/upload-artifact@v4
         with:
           name: mataemna-admin-bootstrap
