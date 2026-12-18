@@ -36,6 +36,16 @@ jobs:
       - name: Install dependencies
         working-directory: project
         run: pnpm install --no-frozen-lockfile
+      - name: Restore verified web bundles for native packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in customer cashier driver; do
+            mkdir -p "$GITHUB_WORKSPACE/project/apps/$app/dist"
+            curl --retry 3 --retry-all-errors -fsSL "https://raw.githubusercontent.com/mazenalhagali64-debug/Mazen-/main/mataemna-ota/releases/$app-1.0.15.zip" -o "/tmp/$app.zip"
+            unzip -oq "/tmp/$app.zip" -d "$GITHUB_WORKSPACE/project/apps/$app/dist"
+            test -f "$GITHUB_WORKSPACE/project/apps/$app/dist/index.html"
+          done
       - name: Build OTA-enabled Android APKs
         shell: bash
         run: |
