@@ -1,0 +1,35 @@
+name: WhatsApp Gateway CI
+
+on:
+  push:
+    paths:
+      - "services/whatsapp-gateway/**"
+      - ".github/workflows/whatsapp-gateway-ci.yml"
+  pull_request:
+    paths:
+      - "services/whatsapp-gateway/**"
+      - ".github/workflows/whatsapp-gateway-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.1"
+          cache: npm
+          cache-dependency-path: services/whatsapp-gateway/package.json
+      - name: Install dependencies
+        working-directory: services/whatsapp-gateway
+        run: npm install --ignore-scripts=false
+      - name: Syntax check
+        working-directory: services/whatsapp-gateway
+        run: npm run check
+      - name: Unit tests
+        working-directory: services/whatsapp-gateway
+        run: npm test
