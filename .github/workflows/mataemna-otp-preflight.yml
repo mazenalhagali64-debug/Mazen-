@@ -1,0 +1,56 @@
+name: Mataemna WhatsApp OTP source inspection
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-otp-preflight.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and inspect customer app without modifying it
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -print | sort | tail -n 1)"
+          test -n "$archive"
+          mkdir -p "$RUNNER_TEMP/mataemna" report
+          unzip -q "$archive" -d "$RUNNER_TEMP/mataemna"
+          root="$RUNNER_TEMP/mataemna"
+          if [ ! -f "$root/pnpm-workspace.yaml" ]; then
+            found="$(find "$root" -mindepth 2 -maxdepth 6 -path '*/apps/customer/package.json' -print -quit)"
+            test -n "$found"
+            root="$(dirname "$(dirname "$(dirname "$found")")")"
+          fi
+          test -f "$root/apps/customer/package.json"
+          {
+            echo "Archive: $archive"
+            echo "Project root: $root"
+            echo
+            echo "=== Customer app source files ==="
+            find "$root/apps/customer" -type f | sed "s#$root/##" | sort | head -n 500
+            echo
+            echo "=== Auth/registration/phone/OTP references ==="
+            grep -RniE 'signInWithOtp|signUp|verifyOtp|phone|otp|register|login|auth' "$root/apps/customer" \
+              --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.vue' \
+              --exclude-dir=node_modules --exclude-dir=android 2>/dev/null | head -n 500 || true
+            echo
+            echo "=== Workspace package scripts ==="
+            node -e "const p=require('$root/package.json'); console.log(JSON.stringify({packageManager:p.packageManager,scripts:p.scripts},null,2))" 2>/dev/null || true
+            echo
+            echo "=== Customer package ==="
+            cat "$root/apps/customer/package.json"
+          } > report/otp-preflight.txt
+          cat report/otp-preflight.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-whatsapp-otp-preflight
+          path: report/otp-preflight.txt
+          if-no-files-found: error
+          retention-days: 7
