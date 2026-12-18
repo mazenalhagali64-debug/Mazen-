@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
 
       try {
         const candidate = new URL(downloadPath);
-        const allowedPublicPath = /^\/mazenalhagali64-debug\/Mazen-\/main\/mataemna-ota\/releases\/(customer|cashier|driver)-[0-9]+\\.[0-9]+\\.[0-9]+\\.zip$/.test(candidate.pathname);
+        const allowedPublicPath = /^\/mazenalhagali64-debug\/Mazen-\/main\/mataemna-ota\/releases\/(customer|cashier|driver)-[0-9]+\.[0-9]+\.[0-9]+\.zip$/.test(candidate.pathname);
         if (
           candidate.protocol === "https:" &&
           candidate.hostname === "raw.githubusercontent.com" &&
