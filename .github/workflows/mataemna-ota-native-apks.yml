@@ -1,0 +1,59 @@
+name: Mataemna OTA-enabled Android APKs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-ota-native-apks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Extract OTA-configured project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/project" "$GITHUB_WORKSPACE/apks"
+          unzip -q mataemna-ota-source.zip -d "$GITHUB_WORKSPACE/project"
+          test -f "$GITHUB_WORKSPACE/project/apps/customer/capacitor.config.ts"
+          grep -q "@capgo/capacitor-updater" "$GITHUB_WORKSPACE/project/apps/customer/package.json"
+      - name: Install dependencies
+        working-directory: project
+        run: pnpm install --no-frozen-lockfile
+      - name: Build OTA-enabled Android APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in customer cashier driver; do
+            cd "$GITHUB_WORKSPACE/project/apps/$app"
+            pnpm exec cap sync android
+            cd android
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+            apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+            test -n "$apk"
+            cp "$apk" "$GITHUB_WORKSPACE/apks/mataemna-$app-ota-enabled-debug.apk"
+            sha256sum "$GITHUB_WORKSPACE/apks/mataemna-$app-ota-enabled-debug.apk"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-ota-enabled-debug-apks
+          path: apks/*.apk
+          if-no-files-found: error
+          retention-days: 30
