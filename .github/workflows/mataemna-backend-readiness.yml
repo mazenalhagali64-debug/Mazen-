@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -printf '%f\n' | sort | tail -n 1)"
+          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -printf '%f\\n' | sort | tail -n 1)"
           mkdir -p "$RUNNER_TEMP/mataemna"
           unzip -q "$archive" -d "$RUNNER_TEMP/mataemna"
           echo "ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
@@ -28,17 +28,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "=== ENV TEMPLATE ==="
-          sed -E 's/=.*/=[REDACTED]/' .env.example || true
-          echo "=== MIGRATION SUMMARY ==="
-          grep -Ein '^(create table|create or replace function|create function|alter table|create policy|drop policy|grant |revoke |create trigger|create type|create index|alter publication)' supabase/migrations/*.sql || true
-          echo "=== MIGRATION FULL ==="
-          cat supabase/migrations/*.sql
-          echo "=== SHARED CLIENT ==="
-          cat packages/shared/src/index.ts
-          echo "=== CUSTOMER AUTH ==="
-          cat apps/customer/src/auth.ts
+          echo "=== EDGE FUNCTION ==="
+          cat supabase/functions/admin-api/index.ts
+          echo "=== ADMIN APP CALLS ==="
+          grep -nE 'functions.invoke|admin-api|invoke\(|signInWithPassword|createUser|createRestaurant' apps/admin/src/App.tsx || true
           echo "=== SUPABASE TOML ==="
           cat supabase/config.toml 2>/dev/null || echo "MISSING supabase/config.toml"
-          echo "=== ALL APP ENV REFERENCES ==="
-          grep -RInE 'import\.meta\.env|process\.env|VITE_[A-Z0-9_]+' apps packages --exclude-dir=node_modules --exclude-dir=dist || true
+          echo "=== PACKAGE SCRIPTS ==="
+          for f in package.json apps/*/package.json; do echo "--- $f"; node -e "const p=require('./$f'); console.log(JSON.stringify(p.scripts||{},null,2))"; done
