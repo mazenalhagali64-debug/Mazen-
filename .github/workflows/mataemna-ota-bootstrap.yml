@@ -84,7 +84,7 @@ jobs:
                 if (!Capacitor.isNativePlatform()) return
                 try {
                   await LiveUpdate.ready()
-                  if (!import.meta.env.VITE_OTA_PUBLIC_KEY || cancelled) return
+                  if (cancelled) return
                   const { versionName } = await LiveUpdate.getVersionName()
                   const { data: release, error } = await supabase
                     .from('app_releases')
@@ -104,7 +104,7 @@ jobs:
                     url: publicFile.publicUrl,
                     bundleId: release.bundle_id,
                     checksum: release.sha256,
-                    signature: release.signature
+                    ...(release.signature && release.signature !== 'none' ? { signature: release.signature } : {})
                   })
                   if (!cancelled) await LiveUpdate.setNextBundle({ bundleId: release.bundle_id })
                 } catch (error) {
