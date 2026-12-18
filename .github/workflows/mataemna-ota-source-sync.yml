@@ -80,6 +80,7 @@ jobs:
                   f"  appId: '{app_id}',\n"
                   f"  appName: 'مطاعمنا {app}',\n"
                   "  webDir: 'dist',\n"
+                  "  server: process.env.APP_URL ? { url: process.env.APP_URL, cleartext: false } : undefined,\n"
                   "  plugins: { CapacitorUpdater: {\n"
                   f"    appId: '{app_id}',\n"
                   "    updateUrl: 'https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-check',\n"
