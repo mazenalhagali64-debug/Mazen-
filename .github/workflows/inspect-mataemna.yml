@@ -1,9 +1,6 @@
 name: Inspect Mataemna archive
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/inspect-mataemna.yml']
   workflow_dispatch:
 
 permissions:
@@ -30,7 +27,7 @@ jobs:
           unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/mataemna-inspect"
 
           echo "=== PROJECT MARKERS ==="
-          find "$RUNNER_TEMP/mataemna-inspect" -maxdepth 5 -name package.json -print | sort
+          find "$RUNNER_TEMP/mataemna-inspect" -maxdepth 5 \\( -name pnpm-workspace.yaml -o -name package.json -o -name capacitor.config.ts -o -name build.gradle -o -name AndroidManifest.xml \\) -print | sort
 
           echo "=== REQUIRED APP DIRECTORIES ==="
           for app in customer cashier driver; do
@@ -41,13 +38,5 @@ jobs:
             fi
           done
 
-          echo "SQL_B64_START"
-          base64 -w0 "$RUNNER_TEMP/mataemna-inspect/supabase/migrations/0001_schema.sql"
-          echo
-          echo "SQL_B64_END"
-          echo "EDGE_B64_START"
-          base64 -w0 "$RUNNER_TEMP/mataemna-inspect/supabase/functions/admin-api/index.ts"
-          echo
-          echo "EDGE_B64_END"
           echo "=== ARCHIVE SIZE ==="
           du -h "$ARCHIVE"
