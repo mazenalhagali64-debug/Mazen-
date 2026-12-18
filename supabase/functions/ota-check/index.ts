@@ -87,17 +87,38 @@ Deno.serve(async (req: Request) => {
       if (!isNewer(String(release.version), currentBundle)) continue;
       if (!await isInRollout(deviceId, Number(release.rollout_percent ?? 100))) continue;
 
-      const { data: signed, error: signedError } = await db.storage
-        .from("ota-bundles")
-        .createSignedUrl(String(release.download_path), 3600);
+      const downloadPath = String(release.download_path);
+      let downloadUrl: string | null = null;
 
-      if (signedError || !signed?.signedUrl) {
-        console.error("OTA signed URL creation failed:", signedError?.message ?? "missing URL");
-        return json({ message: "Bundle temporarily unavailable" }, 503);
+      try {
+        const candidate = new URL(downloadPath);
+        const allowedPublicPath = /^\/mazenalhagali64-debug\/Mazen-\/main\/mataemna-ota\/releases\/(customer|cashier|driver)-[0-9]+\\.[0-9]+\\.[0-9]+\\.zip$/.test(candidate.pathname);
+        if (
+          candidate.protocol === "https:" &&
+          candidate.hostname === "raw.githubusercontent.com" &&
+          allowedPublicPath &&
+          candidate.pathname.includes("/" + appKey + "-")
+        ) {
+          downloadUrl = candidate.toString();
+        }
+      } catch {
+        // Relative paths are private Supabase Storage object paths.
       }
+
+      if (!downloadUrl) {
+        const { data: signed, error: signedError } = await db.storage
+          .from("ota-bundles")
+          .createSignedUrl(downloadPath, 3600);
+        if (signedError || !signed?.signedUrl) {
+          console.error("OTA signed URL creation failed:", signedError?.message ?? "missing URL");
+          return json({ message: "Bundle temporarily unavailable" }, 503);
+        }
+        downloadUrl = signed.signedUrl;
+      }
+
       return json({
         version: String(release.version),
-        url: signed.signedUrl,
+        url: downloadUrl,
         checksum: String(release.sha256),
       });
     }
