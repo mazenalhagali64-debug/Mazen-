@@ -126,7 +126,7 @@ jobs:
         shell: bash
         env:
           VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
           VITE_OTA_PUBLIC_KEY: ${{ secrets.VITE_OTA_PUBLIC_KEY }}
         run: |
           set -euo pipefail
