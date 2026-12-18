@@ -68,7 +68,7 @@ jobs:
               "import type { CapacitorConfig } from '@capacitor/cli'\n"
               "const config: CapacitorConfig = {\n"
               f"  appId: '{app_id}', appName: '{app_name}', webDir: 'dist',\n"
-              "  plugins: { CapacitorUpdater: { autoUpdate: 'atBackground', appReadyTimeout: 10000, periodCheckDelay: 3600 } }\n"
+              f"  plugins: {{ CapacitorUpdater: {{ appId: '{app_id}', updateUrl: 'https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-check', statsUrl: 'https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-stats', autoUpdate: 'atBackground', appReadyTimeout: 10000, periodCheckDelay: 600, autoDeletePrevious: false }} }}\\n"
               "}\n"
               "export default config\n"
             )
