@@ -5,6 +5,29 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } })
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+
+async function whatsappGatewayRequest(path: string, method = 'GET') {
+  const base = Deno.env.get('WHATSAPP_GATEWAY_URL') ?? ''
+  const token = Deno.env.get('WHATSAPP_GATEWAY_TOKEN') ?? ''
+  if (!base.startsWith('https://') || token.length < 32) {
+    throw new Error('خدمة واتساب غير مهيأة بأمان على الخادم.')
+  }
+  const target = new URL(path, base.endsWith('/') ? base : base + '/')
+  const response = await fetch(target, {
+    method,
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+    signal: AbortSignal.timeout(8000)
+  })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = response.status === 404 ? 'رمز QR غير متاح أو انتهت صلاحيته.' :
+      response.status === 429 ? 'انتظر قليلاً قبل طلب رمز جديد.' :
+      response.status === 409 ? 'واتساب متصل بالفعل.' : 'تعذّر التواصل مع خدمة واتساب.'
+    throw new Error(error)
+  }
+  return payload
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
@@ -17,6 +40,23 @@ Deno.serve(async (req) => {
     if (!me?.is_active || !['admin', 'cashier'].includes(me.role)) return json({ error: 'غير مسموح.' }, 403)
     const b = await req.json()
     const isAdmin = me.role === 'admin'
+
+    if (['whatsappStatus', 'whatsappPairingStart', 'whatsappQr'].includes(b.action)) {
+      if (!isAdmin) return json({ error: 'للأدمن فقط.' }, 403)
+      try {
+        if (b.action === 'whatsappStatus') {
+          return json(await whatsappGatewayRequest('/v1/status'))
+        }
+        if (b.action === 'whatsappPairingStart') {
+          return json(await whatsappGatewayRequest('/v1/pairing/start', 'POST'))
+        }
+        if (b.action === 'whatsappQr') {
+          return json(await whatsappGatewayRequest('/v1/pairing/qr'))
+        }
+      } catch (e) {
+        return json({ error: (e as Error).message || 'تعذّر الاتصال بخدمة واتساب.' }, 503)
+      }
+    }
 
     const mkUser = async (email: string, password: string, patch: Record<string, unknown>) => {
       if (!EMAIL.test(email ?? '')) throw new Error('البريد غير صحيح.')
