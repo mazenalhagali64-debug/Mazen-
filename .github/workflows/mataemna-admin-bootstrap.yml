@@ -114,6 +114,9 @@ jobs:
           cd "$PROJECT_ROOT"
           pnpm install --no-frozen-lockfile
           pnpm --filter @mataemna/admin run build -- --base=/Mazen/
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
       - name: Fix GitHub Pages asset paths
         shell: bash
         run: |
@@ -128,9 +131,7 @@ jobs:
           p.write_text(s)
           print("Rewrote admin asset URLs to relative paths")
           PY
-        env:
-          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
-          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
+
       - name: Package patched source and admin build
         shell: bash
         run: |
