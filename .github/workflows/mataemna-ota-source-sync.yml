@@ -1,0 +1,138 @@
+name: Mataemna OTA source sync and verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-ota-source-sync.yml"
+      - "supabase/functions/ota-check/index.ts"
+      - "supabase/functions/ota-stats/index.ts"
+      - "supabase/migrations/0006_ota_private_bundle_bucket.sql"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mataemna-ota-source-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Extract the current Mataemna project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f mataemna-ota-source.zip
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          test -f "$RUNNER_TEMP/mataemna/pnpm-workspace.yaml"
+          echo "PROJECT_ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
+
+      - name: Sync tracked Supabase functions and migration into the app source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$PROJECT_ROOT/supabase/functions/ota-check" "$PROJECT_ROOT/supabase/functions/ota-stats" "$PROJECT_ROOT/supabase/migrations"
+          cp supabase/functions/ota-check/index.ts "$PROJECT_ROOT/supabase/functions/ota-check/index.ts"
+          cp supabase/functions/ota-stats/index.ts "$PROJECT_ROOT/supabase/functions/ota-stats/index.ts"
+          cp supabase/migrations/0006_ota_private_bundle_bucket.sql "$PROJECT_ROOT/supabase/migrations/0006_ota_private_bundle_bucket.sql"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("apps/admin/src/Updates.tsx")
+          if p.exists():
+              s = p.read_text()
+              s = s.replace("signature: '',", "signature: 'none',")
+              p.write_text(s)
+          PY
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build all four apps
+        working-directory: ${{ env.PROJECT_ROOT }}
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          pnpm --filter @mataemna/customer build
+          pnpm --filter @mataemna/cashier build
+          pnpm --filter @mataemna/driver build
+          pnpm --filter @mataemna/admin build
+
+      - name: Create Capgo-compatible OTA bundles
+        shell: bash
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/ota-output"
+          version="1.0.${GITHUB_RUN_NUMBER}"
+          echo "OTA_VERSION=$version" >> "$GITHUB_ENV"
+          for spec in "customer com.mataemna.customer" "cashier com.mataemna.cashier" "driver com.mataemna.driver"; do
+            read -r app app_id <<< "$spec"
+            cd "$PROJECT_ROOT/apps/$app"
+            npx --yes @capgo/cli@8.129.7 bundle zip "$app_id" \
+              --path dist --bundle "$version" --name "$app-$version" --json \
+              > "$GITHUB_WORKSPACE/ota-output/$app-cli.json"
+            cat "$GITHUB_WORKSPACE/ota-output/$app-cli.json"
+            filename="$(jq -r '.filename' "$GITHUB_WORKSPACE/ota-output/$app-cli.json")"
+            test -n "$filename" && test -f "$filename"
+            mv "$filename" "$GITHUB_WORKSPACE/ota-output/$app-$version.zip"
+          done
+          printf 'OTA_VERSION=%s\n' "$version" > "$GITHUB_WORKSPACE/ota-output/README.txt"
+          printf '%s\n' 'Upload each app ZIP in Admin > تحديث التطبيقات and use the exact version shown above.' >> "$GITHUB_WORKSPACE/ota-output/README.txt"
+
+      - name: Repack the source archive without generated build files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          root = Path(os.environ["PROJECT_ROOT"])
+          target = Path(os.environ["GITHUB_WORKSPACE"]) / "mataemna-ota-source.zip"
+          excluded = {"node_modules", ".git", ".gradle", "dist", "build", "coverage", ".turbo"}
+          with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+              for path in root.rglob("*"):
+                  if not path.is_file():
+                      continue
+                  rel = path.relative_to(root)
+                  if any(part in excluded for part in rel.parts):
+                      continue
+                  if path.name in {".DS_Store"} or path.suffix == ".log":
+                      continue
+                  z.write(path, rel.as_posix())
+          print(f"Updated source archive: {target.stat().st_size} bytes")
+          PY
+
+      - name: Commit the updated source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mataemna-ota-source.zip
+          git commit -m "chore(mataemna): sync OTA backend and storage hardening" || echo "No archive changes"
+          git pull --rebase origin main
+          git push
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-ota-bundles
+          path: ota-output/*
+          if-no-files-found: error
+          retention-days: 30
