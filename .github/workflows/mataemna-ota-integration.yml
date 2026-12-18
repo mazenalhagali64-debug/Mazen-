@@ -56,11 +56,11 @@ jobs:
             main = Path(f"apps/{app}/src/main.tsx")
             source = main.read_text()
             if "@capgo/capacitor-updater" not in source:
-              source = "import { Capacitor } from '@capacitor/core'\nimport { CapacitorUpdater } from '@capgo/capacitor-updater'\n" + source
-            if "CapacitorUpdater.notifyAppReady()" not in source:
+              source = "import { useEffect } from 'react'\\nimport { Capacitor } from '@capacitor/core'\\nimport { CapacitorUpdater } from '@capgo/capacitor-updater'\\n" + source
+            if "AppBootstrap" not in source:
               source = source.replace(
                 "createRoot(document.getElementById('root')!).render(<App />)",
-                "if (Capacitor.isNativePlatform()) void CapacitorUpdater.notifyAppReady()\ncreateRoot(document.getElementById('root')!).render(<App />)"
+                "function AppBootstrap() { useEffect(() => { if (Capacitor.isNativePlatform()) void CapacitorUpdater.notifyAppReady() }, []); return <App /> }\\ncreateRoot(document.getElementById('root')!).render(<AppBootstrap />)"
               )
             main.write_text(source)
             config = Path(f"apps/{app}/capacitor.config.ts")
@@ -94,6 +94,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add mataemna-ota-source.zip
           git commit -m "feat(mataemna): integrate Capacitor live updates" || echo "No source archive changes"
+          git pull --rebase origin main
           git push
       - uses: actions/upload-artifact@v4
         with:
