@@ -73,13 +73,14 @@ jobs:
           pnpm --filter @mataemna/admin run build -- --base=/Mazen/
         env:
           VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
-          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdWIiLCJyZWYiOiJvaHl3a2J5aXFsa25 0aGRnZXRwZCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk3NjA4ODM4LCJleHAiOjIxMTMxODQ4MzZ9.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0 0aGRnZXRwZCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk3NjA4ODM4LCJleHAiOjIxMTMxODQ4MzZ9.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
       - name: Fix Pages asset paths
         shell: bash
         run: |
           python3 - <<'PY'
+          import os
           from pathlib import Path
-          p = Path("$PROJECT_ROOT/apps/admin/dist/index.html")
+          p = Path(os.environ["PROJECT_ROOT"]) / "apps/admin/dist/index.html"
           s = p.read_text().replace('src="/assets/', 'src="./assets/').replace('href="/assets/', 'href="./assets/')
           p.write_text(s)
           PY
