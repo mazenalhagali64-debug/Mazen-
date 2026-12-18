@@ -66,6 +66,8 @@ jobs:
             done
           } > report/otp-preflight.txt
           cat report/otp-preflight.txt
+          cd "$root"
+          zip -qr "$GITHUB_WORKSPACE/report/mataemna-source-project.zip" . -x "**/node_modules/**" "**/.git/**" "**/android/.gradle/**"
       - uses: actions/upload-artifact@v4
         with:
           name: mataemna-whatsapp-otp-preflight
