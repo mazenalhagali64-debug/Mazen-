@@ -32,3 +32,5 @@ jobs:
           path: export/source/
           if-no-files-found: error
           retention-days: 3
+
+# Trigger source snapshot inspection.
