@@ -89,3 +89,16 @@ npm test
 ```
 
 The GitHub Actions workflow runs the syntax and unit checks. A green CI run does not prove a WhatsApp account can link; that requires a real QR scan and an end-to-end test after secure hosting is configured.
+
+## Admin integration status
+
+The admin UI now contains QR pairing controls, and the Supabase `admin-api` source contains admin-only proxy actions:
+- `whatsappStatus`
+- `whatsappPairingStart`
+- `whatsappQr`
+
+The proxy requires these Supabase Edge Function secrets (never put them in Git):
+- `WHATSAPP_GATEWAY_URL`: HTTPS base URL of the deployed gateway.
+- `WHATSAPP_GATEWAY_TOKEN`: same random secret configured as `GATEWAY_ADMIN_TOKEN` on the gateway.
+
+The updated `admin-api` source has **not** been deployed yet, and no gateway host has been configured. Therefore the admin QR controls cannot connect yet. Do not scan a QR until the gateway is deployed with encrypted persistent storage and the Edge Function secrets are set.
