@@ -1,0 +1,135 @@
+name: Mataemna Signed Android APKs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mataemna*.zip"
+      - ".github/workflows/mataemna-signed-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mataemna-signed-apks
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and sign \${{ matrix.app }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer, cashier, driver]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Locate and extract Mataemna archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -printf '%f\n' | sort | tail -n 1)"
+          test -n "$archive" || { echo "::error::لم أجد ملف mataemna*.zip في جذر المستودع"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q "$archive" -d "$RUNNER_TEMP/mataemna"
+          root="$RUNNER_TEMP/mataemna"
+          if [ ! -f "$root/package.json" ]; then
+            found="$(find "$root" -mindepth 2 -maxdepth 4 -name package.json -path '*/apps/*' -print -quit)"
+            test -n "$found" || { echo "::error::بنية الأرشيف غير متوقعة"; exit 1; }
+            root="$(dirname "$(dirname "$(dirname "$found")")")"
+          fi
+          test -f "$root/pnpm-workspace.yaml"
+          test -f "$root/apps/\${{ matrix.app }}/capacitor.config.ts"
+          echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+          echo "Selected archive: $archive"
+          echo "Project root: $root"
+      - name: Verify signing secrets exist
+        shell: bash
+        env:
+          KS: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: \${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KS" ] || [ -z "$KSP" ] || [ -z "$ALIAS" ] || [ -z "$KP" ]; then
+            echo "::error::مفاتيح التوقيع الأربعة غير مكتملة في GitHub Secrets. لم يتم إنشاء مفتاح وهمي."
+            exit 1
+          fi
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install dependencies
+        working-directory: \${{ env.PROJECT_ROOT }}
+        run: pnpm install --no-frozen-lockfile
+      - name: Build web app and sync Capacitor
+        working-directory: \${{ env.PROJECT_ROOT }}
+        shell: bash
+        env:
+          VITE_SUPABASE_URL: \${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: \${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_TURNSTILE_SITE_KEY: \${{ secrets.VITE_TURNSTILE_SITE_KEY }}
+          APP_URL: \${{ matrix.app == 'customer' && secrets.APP_URL_CUSTOMER || matrix.app == 'cashier' && secrets.APP_URL_CASHIER || secrets.APP_URL_DRIVER }}
+        run: |
+          set -euo pipefail
+          cd "apps/\${{ matrix.app }}"
+          pnpm build
+          if [ ! -d android ]; then pnpm exec cap add android; fi
+          pnpm exec cap sync android
+      - name: Prepare release keystore
+        shell: bash
+        env:
+          KEYSTORE_B64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/mataemna-release.jks"
+          test -s "$RUNNER_TEMP/mataemna-release.jks"
+      - name: Build release APK
+        working-directory: \${{ env.PROJECT_ROOT }}/apps/\${{ matrix.app }}/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleRelease
+      - name: Align and sign release APK
+        shell: bash
+        env:
+          STORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          apk="$(find "$PROJECT_ROOT/apps/\${{ matrix.app }}/android/app/build/outputs/apk/release" -type f -name '*.apk' ! -name '*aligned*' | head -n 1)"
+          test -n "$apk" || { echo "::error::لم يتم العثور على APK release"; exit 1; }
+          sdk="\${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          build_tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$build_tools/zipalign"
+          test -x "$build_tools/apksigner"
+          out="$GITHUB_WORKSPACE/mataemna-\${{ matrix.app }}-1.0.0.apk"
+          "$build_tools/zipalign" -f -v 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$build_tools/apksigner" sign --ks "$RUNNER_TEMP/mataemna-release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out" "$RUNNER_TEMP/aligned.apk"
+          "$build_tools/apksigner" verify --verbose --print-certs "$out"
+          sha256sum "$out"
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-\${{ matrix.app }}-signed-apk
+          path: mataemna-\${{ matrix.app }}-1.0.0.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/mataemna-release.jks" "$RUNNER_TEMP/aligned.apk"
