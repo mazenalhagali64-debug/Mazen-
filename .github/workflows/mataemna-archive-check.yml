@@ -50,10 +50,22 @@ jobs:
 
           cat report/summary.txt
 
+          mkdir -p export
+          cp -a extracted/. export/
+
+
       - name: Upload inspection report
         uses: actions/upload-artifact@v4.6.2
         with:
           name: mataemna-archive-inspection
-          path: report/
+          path: report/\n          if-no-files-found: error
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload complete source snapshot
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: mataemna-source-snapshot
+          path: export/
+          if-no-files-found: error
+          retention-days: 3
