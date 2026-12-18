@@ -88,7 +88,8 @@ class MainActivity : Activity() {
             if (id.isBlank() || dxf.isBlank()) return
             val prefs = getSharedPreferences("cad_inbox", MODE_PRIVATE)
             if (prefs.getString("last_command_id", "") == id) return
-            if (!dxf.startsWith("0\\nSECTION") || !dxf.contains("ENDSEC")) return
+            if (!dxf.startsWith("0\nSECTION") || !dxf.contains("ENDSEC")) return
+            if (!id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
             prefs.edit().putString("last_command_id", id).apply()
             runOnUiThread { openDxfInTargetApp(dxf, id) }
         } catch (_: Exception) {
