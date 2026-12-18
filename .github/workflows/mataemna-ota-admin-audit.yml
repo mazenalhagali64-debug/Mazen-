@@ -1,0 +1,35 @@
+name: Mataemna OTA admin source audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-ota-admin-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project and collect OTA admin implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          unzip -q mataemna-ota-source.zip -d extracted
+          test -f extracted/apps/admin/src/Updates.tsx
+          cp extracted/apps/admin/src/Updates.tsx audit/Updates.tsx
+          cp extracted/apps/admin/package.json audit/admin-package.json
+          cp supabase/functions/ota-check/index.ts audit/ota-check.ts
+          cp supabase/migrations/0006_ota_private_bundle_bucket.sql audit/ota-storage-migration.sql
+          grep -R '"@capgo/capacitor-updater"' extracted/apps/customer/package.json extracted/apps/cashier/package.json extracted/apps/driver/package.json > audit/updater-dependencies.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-ota-admin-audit
+          path: audit/*
+          if-no-files-found: error
+          retention-days: 7
