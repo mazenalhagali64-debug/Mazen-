@@ -45,8 +45,14 @@ jobs:
             npx --yes @capgo/cli@latest bundle zip "$app_id" \
               --path dist --bundle "$OTA_VERSION" --name "$app-$OTA_VERSION" --json \
               > "$GITHUB_WORKSPACE/out/$app-cli.json"
-            bundle="$(find . -maxdepth 1 -type f -name "$app-$OTA_VERSION*.zip" -print -quit)"
-            test -n "$bundle"
+            echo "Capgo CLI output for $app:"
+            cat "$GITHUB_WORKSPACE/out/$app-cli.json"
+            bundle="$(find . -type f -name '*.zip' -not -path '*/node_modules/*' -print -quit)"
+            if [ -z "$bundle" ]; then
+              echo "No bundle zip was created. Files in app directory:"
+              find . -maxdepth 3 -type f | head -80
+              exit 1
+            fi
             mv "$bundle" "$GITHUB_WORKSPACE/out/$app-$OTA_VERSION.zip"
             cd "$PROJECT_ROOT"
           done
