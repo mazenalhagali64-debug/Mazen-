@@ -1,0 +1,48 @@
+name: Mataemna admin OTA panel build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-admin-ota-artifact.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Extract OTA source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mataemna" "$GITHUB_WORKSPACE/admin-output"
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          test -f "$RUNNER_TEMP/mataemna/pnpm-workspace.yaml"
+          echo "PROJECT_ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
+      - name: Build admin web panel
+        working-directory: ${{ env.PROJECT_ROOT }}
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
+        run: |
+          set -euo pipefail
+          pnpm install --no-frozen-lockfile
+          cd apps/admin
+          pnpm build
+          cd dist
+          zip -qr "$GITHUB_WORKSPACE/admin-output/mataemna-admin-ota-panel.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-admin-ota-panel
+          path: admin-output/mataemna-admin-ota-panel.zip
+          if-no-files-found: error
+          retention-days: 30
