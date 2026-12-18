@@ -30,7 +30,7 @@ jobs:
           unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/mataemna-inspect"
 
           echo "=== PROJECT MARKERS ==="
-          find "$RUNNER_TEMP/mataemna-inspect" -maxdepth 5 \\( -name pnpm-workspace.yaml -o -name package.json -o -name capacitor.config.ts -o -name build.gradle -o -name AndroidManifest.xml \\) -print | sort
+          find "$RUNNER_TEMP/mataemna-inspect" -maxdepth 5 -name package.json -print | sort
 
           echo "=== REQUIRED APP DIRECTORIES ==="
           for app in customer cashier driver; do
