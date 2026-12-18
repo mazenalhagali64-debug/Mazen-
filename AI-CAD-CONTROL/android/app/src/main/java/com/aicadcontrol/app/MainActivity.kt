@@ -105,7 +105,7 @@ class MainActivity : Activity() {
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    startActivity(Intent.createChooser(send, "إرسال رسم DXF إلى تطبيق"))
+                    startActivity(Intent.createChooser(send, "فتح الرسم في DWG FastView أو تطبيق CAD آخر"))
                 } catch (e: Exception) {
                     notifyPage("تعذر مشاركة DXF: ${e.message ?: "خطأ غير معروف"}")
                 }
