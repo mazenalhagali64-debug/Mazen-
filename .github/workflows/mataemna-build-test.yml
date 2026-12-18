@@ -1,0 +1,90 @@
+name: Mataemna Android Test APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mataemna*.zip"
+      - ".github/workflows/mataemna-build-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build test APK - ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer, cashier, driver]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Extract archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -iname 'mataemna*.zip' -printf '%f\\n' | sort | tail -n 1)"
+          test -n "$archive"
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q "$archive" -d "$RUNNER_TEMP/mataemna"
+          root="$RUNNER_TEMP/mataemna"
+          if [ ! -f "$root/pnpm-workspace.yaml" ]; then
+            found="$(find "$root" -mindepth 2 -maxdepth 5 -path '*/apps/${{ matrix.app }}/package.json' -print -quit)"
+            test -n "$found"
+            root="$(dirname "$(dirname "$(dirname "$found")")")"
+          fi
+          test -f "$root/pnpm-workspace.yaml"
+          test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"
+          echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: pnpm install --no-frozen-lockfile
+      - name: Build web app and sync Capacitor
+        working-directory: ${{ env.PROJECT_ROOT }}
+        shell: bash
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
+          APP_URL: ${{ matrix.app == 'customer' && secrets.APP_URL_CUSTOMER || matrix.app == 'cashier' && secrets.APP_URL_CASHIER || secrets.APP_URL_DRIVER }}
+        run: |
+          set -euo pipefail
+          cd "apps/${{ matrix.app }}"
+          pnpm build
+          if [ ! -d android ]; then pnpm exec cap add android; fi
+          pnpm exec cap sync android
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-debug.apk"
+      - name: Verify and checksum
+        run: sha256sum "mataemna-${{ matrix.app }}-debug.apk"
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-${{ matrix.app }}-debug-apk
+          path: mataemna-${{ matrix.app }}-debug.apk
+          if-no-files-found: error
+          retention-days: 14
