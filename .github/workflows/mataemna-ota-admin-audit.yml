@@ -27,6 +27,8 @@ jobs:
           cp supabase/functions/ota-check/index.ts audit/ota-check.ts
           cp supabase/migrations/0006_ota_private_bundle_bucket.sql audit/ota-storage-migration.sql
           grep -R '"@capgo/capacitor-updater"' extracted/apps/customer/package.json extracted/apps/cashier/package.json extracted/apps/driver/package.json > audit/updater-dependencies.txt || true
+          grep -R "notifyAppReady" extracted/apps/customer/src extracted/apps/cashier/src extracted/apps/driver/src > audit/app-ready-calls.txt || true
+          grep -R "CapacitorUpdater" extracted/apps/customer/src extracted/apps/cashier/src extracted/apps/driver/src > audit/updater-client-calls.txt || true
       - uses: actions/upload-artifact@v4
         with:
           name: mataemna-ota-admin-audit
