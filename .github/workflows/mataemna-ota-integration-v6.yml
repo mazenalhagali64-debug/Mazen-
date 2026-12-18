@@ -1,0 +1,226 @@
+name: Mataemna OTA integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-ota-integration-v6.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Extract latest admin-ready source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f mataemna-admin-bootstrap-source.zip
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q mataemna-admin-bootstrap-source.zip -d "$RUNNER_TEMP/mataemna"
+          root="$RUNNER_TEMP/mataemna"
+          test -f "$root/pnpm-workspace.yaml"
+          echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Install Capacitor 7 live updater in all mobile apps
+        working-directory: ${{ env.PROJECT_ROOT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --no-frozen-lockfile
+          pnpm add --filter @mataemna/customer @capgo/capacitor-updater@lts-v7
+          pnpm add --filter @mataemna/cashier @capgo/capacitor-updater@lts-v7
+          pnpm add --filter @mataemna/driver @capgo/capacitor-updater@lts-v7
+      - name: Wire signed live updates and safe startup confirmation
+        working-directory: ${{ env.PROJECT_ROOT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          apps = {
+            "customer": ("com.mataemna.customer", "مطاعمنا"),
+            "cashier": ("com.mataemna.cashier", "مطاعمنا كاشير"),
+            "driver": ("com.mataemna.driver", "مطاعمنا سائق"),
+          }
+          for app, (app_id, app_name) in apps.items():
+            main = Path(f"apps/{app}/src/main.tsx")
+            source = main.read_text()
+            if "@capgo/capacitor-updater" not in source:
+              source = "import { useEffect } from 'react'\nimport { Capacitor } from '@capacitor/core'\nimport { CapacitorUpdater } from '@capgo/capacitor-updater'\n" + source
+            if "AppBootstrap" not in source:
+              source = source.replace(
+                "createRoot(document.getElementById('root')!).render(<App />)",
+                "function AppBootstrap() { useEffect(() => { if (Capacitor.isNativePlatform()) void CapacitorUpdater.notifyAppReady() }, []); return <App /> }\ncreateRoot(document.getElementById('root')!).render(<AppBootstrap />)"
+              )
+            main.write_text(source)
+            config = Path(f"apps/{app}/capacitor.config.ts")
+            config.write_text(
+              "import type { CapacitorConfig } from '@capacitor/cli'\n"
+              "const config: CapacitorConfig = {\n"
+              f"  appId: '{app_id}', appName: '{app_name}', webDir: 'dist',\n"
+              f"  plugins: {{ CapacitorUpdater: {{ appId: '{app_id}', updateUrl: 'https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-check', statsUrl: 'https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-stats', autoUpdate: 'atBackground', appReadyTimeout: 10000, periodCheckDelay: 600, autoDeletePrevious: false }} }}\\n"
+              "}\n"
+              "export default config\n"
+            )
+            print(f"Configured OTA for {app}")
+          admin = Path("apps/admin/src/App.tsx")
+          app_text = admin.read_text()
+          if "import Updates from './Updates'" not in app_text:
+            app_text = app_text.replace("import { supabase", "import Updates from './Updates'\nimport { supabase", 1)
+          app_text = app_text.replace("['settings', 'الإعدادات']]", "['settings', 'الإعدادات'], ['updates', 'تحديث التطبيقات']]")
+          app_text = app_text.replace("{tab === 'settings' && <Settings />}", "{tab === 'settings' && <Settings />}{tab === 'updates' && <Updates />}")
+          admin.write_text(app_text)
+
+          updates = Path("apps/admin/src/Updates.tsx")
+          updates.write_text(r'''import { useEffect, useState } from 'react'
+          import { supabase } from '@mataemna/shared'
+
+          const db: any = supabase
+          const apps = [
+            ['customer', 'تطبيق الزبون'],
+            ['cashier', 'تطبيق الكاشير'],
+            ['driver', 'تطبيق السائق'],
+          ]
+
+          export default function Updates() {
+            const [app, setApp] = useState('customer')
+            const [version, setVersion] = useState('1.0.1')
+            const [nativeVersion, setNativeVersion] = useState('*')
+            const [channel, setChannel] = useState('stable')
+            const [rollout, setRollout] = useState(100)
+            const [notes, setNotes] = useState('')
+            const [file, setFile] = useState<File | null>(null)
+            const [rows, setRows] = useState<any[]>([])
+            const [busy, setBusy] = useState(false)
+            const [message, setMessage] = useState('')
+
+            const load = async () => {
+              const { data, error } = await db.from('app_releases').select('*').order('created_at', { ascending: false }).limit(30)
+              if (error) setMessage(error.message)
+              else setRows(data || [])
+            }
+            useEffect(() => { void load() }, [])
+
+            const publish = async () => {
+              setMessage('')
+              if (!file) return setMessage('اختر ملف ZIP أولاً.')
+              if (!/^\d+\.\d+\.\d+$/.test(version)) return setMessage('رقم الإصدار يجب أن يكون بصيغة 1.2.3.')
+              if (rollout < 1 || rollout > 100) return setMessage('نسبة النشر يجب أن تكون بين 1 و100.')
+              setBusy(true)
+              let path = ''
+              try {
+                const { data: auth } = await supabase.auth.getUser()
+                if (!auth.user) throw new Error('انتهت جلسة المدير. سجّل الدخول مجدداً.')
+                const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+                const checksum = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
+                path = app + '/' + version + '-' + Date.now() + '.zip'
+                const uploaded = await supabase.storage.from('ota-bundles').upload(path, file, { contentType: 'application/zip', upsert: false })
+                if (uploaded.error) throw uploaded.error
+                const saved = await db.from('app_releases').insert({
+                  app_key: app,
+                  channel,
+                  version,
+                  bundle_id: app + '-' + channel + '-' + version + '-' + Date.now(),
+                  native_version: nativeVersion.trim() || '*',
+                  download_path: path,
+                  sha256: checksum,
+                  signature: '',
+                  release_notes: notes,
+                  rollout_percent: rollout,
+                  status: 'published',
+                  created_by: auth.user.id,
+                  published_at: new Date().toISOString()
+                })
+                if (saved.error) {
+                  await supabase.storage.from('ota-bundles').remove([path])
+                  throw saved.error
+                }
+                setMessage('تم نشر التحديث. ستصل النسخة للأجهزة المؤهلة عند فحص التحديث القادم.')
+                setFile(null)
+                setNotes('')
+                await load()
+              } catch (e) {
+                setMessage((e as Error).message || 'تعذّر نشر التحديث.')
+              } finally { setBusy(false) }
+            }
+
+            const pause = async (id: string) => {
+              if (!confirm('إيقاف هذا الإصدار عن الأجهزة التي لم تستلمه بعد؟')) return
+              const { error } = await db.from('app_releases').update({ status: 'draft', published_at: null }).eq('id', id)
+              setMessage(error ? error.message : 'تم إيقاف نشر الإصدار.')
+              await load()
+            }
+
+            return <div className="pad">
+              <div className="card"><div className="in">
+                <b>نشر تحديث جديد بدون APK</b>
+                <p className="muted">ارفع ZIP الذي تم إنشاؤه بأداة Capgo CLI من ملفات الواجهة فقط. لا ترفع APK هنا.</p>
+                <label>التطبيق</label>
+                <select value={app} onChange={e => setApp(e.target.value)}>{apps.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>
+                <label>رقم الإصدار (SemVer)</label>
+                <input value={version} onChange={e => setVersion(e.target.value)} placeholder="1.0.1" />
+                <label>نسخة Android الأصلية المتوافقة (* تعني كل النسخ)</label>
+                <input value={nativeVersion} onChange={e => setNativeVersion(e.target.value)} placeholder="*" />
+                <label>قناة النشر</label>
+                <select value={channel} onChange={e => setChannel(e.target.value)}><option value="stable">مستقر</option><option value="beta">تجريبي</option></select>
+                <label>نسبة الأجهزة التي تستلم التحديث</label>
+                <input type="number" min="1" max="100" value={rollout} onChange={e => setRollout(Number(e.target.value))} />
+                <label>ملاحظات الإصدار</label>
+                <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="ما الذي تغيّر في هذا التحديث؟" />
+                <label>ملف التحديث ZIP</label>
+                <input type="file" accept=".zip,application/zip" onChange={e => setFile(e.target.files?.[0] || null)} />
+                <button className="cta" disabled={busy || !file} onClick={publish}>{busy ? 'جارٍ رفع ونشر التحديث…' : 'رفع ونشر التحديث'}</button>
+                {message && <p className="muted">{message}</p>}
+                <p className="muted">مهم: تحديثات OTA للواجهة فقط. أي تعديل على Kotlin/Android أو الصلاحيات أو الإضافات الأصلية يحتاج APK جديد. للتراجع عن إصدار منشور، أوقفه ثم ارفع حزمة الكود السابق برقم إصدار أعلى.</p>
+              </div></div>
+              <h3>سجل الإصدارات</h3>
+              {rows.map(r => <div className="card" key={r.id}><div className="in">
+                <div className="row"><b>{apps.find(x => x[0] === r.app_key)?.[1] || r.app_key} · {r.version}</b><span className="pill">{r.status === 'published' ? 'منشور' : 'متوقف'}</span></div>
+                <div className="muted">{r.channel} · نشر إلى {r.rollout_percent}% · {new Date(r.created_at).toLocaleString('ar-SY')}</div>
+                {r.release_notes && <p>{r.release_notes}</p>}
+                {r.status === 'published' && <button className="sm danger" onClick={() => pause(r.id)}>إيقاف النشر</button>}
+              </div></div>)}
+            </div>
+          }
+          ''')
+          print("Added admin OTA release manager")
+          PY
+          pnpm install --no-frozen-lockfile
+      - name: Verify all web apps compile
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: |
+          set -euo pipefail
+          pnpm --filter @mataemna/customer build
+          pnpm --filter @mataemna/cashier build
+          pnpm --filter @mataemna/driver build
+          pnpm --filter @mataemna/admin build
+      - name: Package and commit updated source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT"
+          zip -qr "$GITHUB_WORKSPACE/mataemna-ota-source.zip" . \
+            -x "**/node_modules/**" "**/.git/**" "**/android/.gradle/**" "**/dist/**"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mataemna-ota-source.zip
+          git commit -m "feat(mataemna): integrate Capacitor live updates" || echo "No source archive changes"
+          git pull --rebase origin main
+          git push
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-ota-source
+          path: mataemna-ota-source.zip
+          if-no-files-found: error
+          retention-days: 30
