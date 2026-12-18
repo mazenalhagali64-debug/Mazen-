@@ -58,6 +58,25 @@ jobs:
             ./gradlew --no-daemon assembleDebug
             apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
             test -n "$apk"
+            sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            build_tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+            "$build_tools/apksigner" verify --verbose "$apk"
+            python3 - "$apk" "$app" <<'PY'
+          import json, sys, zipfile
+          apk, app = sys.argv[1:]
+          expected = f"com.mataemna.{app}"
+          with zipfile.ZipFile(apk) as z:
+              config = json.loads(z.read("assets/capacitor.config.json"))
+              plugins = json.loads(z.read("assets/capacitor.plugins.json"))
+              assert config["appId"] == expected, (app, config["appId"])
+              updater = config["plugins"]["CapacitorUpdater"]
+              assert updater["appId"] == expected
+              assert updater["updateUrl"].endswith("/functions/v1/ota-check")
+              assert any(p["pkg"] == "@capgo/capacitor-updater" for p in plugins)
+              js = b"".join(z.read(n) for n in z.namelist() if n.startswith("assets/public/assets/") and n.endswith(".js"))
+              assert b"notifyAppReady" in js, f"{app}: notifyAppReady missing"
+          print(f"PASS: {app} package id, updater plugin, endpoint, startup-ready hook, APK signature")
+          PY
             cp "$apk" "$GITHUB_WORKSPACE/apks/mataemna-$app-ota-enabled-debug.apk"
             sha256sum "$GITHUB_WORKSPACE/apks/mataemna-$app-ota-enabled-debug.apk"
           done
