@@ -13,13 +13,22 @@ import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var pageLoaded = false
+    private var pendingDxf: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                pageLoaded = true
+                pendingDxf?.let { deliverDxf(it) }
+                pendingDxf = null
+            }
+        }
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(AndroidCadBridge(), "AndroidCadBridge")
         setContentView(webView)
@@ -53,13 +62,21 @@ class MainActivity : Activity() {
             val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw IllegalStateException("تعذر قراءة الملف")
             if (text.length > 15_000_000) throw IllegalArgumentException("الملف أكبر من الحد المسموح (15 MB)")
-            val encoded = org.json.JSONObject.quote(text)
             runOnUiThread {
-                webView.evaluateJavascript("window.importDXFText && window.importDXFText($encoded);", null)
+                pendingDxf = text
+                if (pageLoaded) {
+                    deliverDxf(text)
+                    pendingDxf = null
+                }
             }
         } catch (e: Exception) {
             notifyPage("تعذر استقبال ملف CAD: ${e.message ?: "خطأ غير معروف"}")
         }
+    }
+
+    private fun deliverDxf(text: String) {
+        val encoded = org.json.JSONObject.quote(text)
+        webView.evaluateJavascript("window.importDXFText && window.importDXFText($encoded);", null)
     }
 
     private fun queryDisplayName(uri: Uri): String {
