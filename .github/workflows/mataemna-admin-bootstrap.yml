@@ -44,6 +44,7 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import os
+          import os
           from pathlib import Path
           p = Path(os.environ["PROJECT_ROOT"]) / "apps/admin/src/App.tsx"
           s = p.read_text()
@@ -112,6 +113,19 @@ jobs:
           cd "$PROJECT_ROOT"
           pnpm install --no-frozen-lockfile
           pnpm --filter @mataemna/admin run build -- --base=/Mazen/
+      - name: Fix GitHub Pages asset paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path(os.environ["PROJECT_ROOT"]) / "apps/admin/dist/index.html"
+          s = p.read_text()
+          s = s.replace('src="/assets/', 'src="./assets/')
+          s = s.replace('href="/assets/', 'href="./assets/')
+          p.write_text(s)
+          print("Rewrote admin asset URLs to relative paths")
+          PY
         env:
           VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
           VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
