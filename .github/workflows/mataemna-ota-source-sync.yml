@@ -56,6 +56,40 @@ jobs:
               p.write_text(s)
           PY
 
+      - name: Configure all three apps for the Supabase self-hosted updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          apps = {
+              "customer": "com.mataemna.customer",
+              "cashier": "com.mataemna.cashier",
+              "driver": "com.mataemna.driver",
+          }
+          for app, app_id in apps.items():
+              p = Path("apps") / app / "capacitor.config.ts"
+              p.write_text(
+                  "import type { CapacitorConfig } from '@capacitor/cli'\\n"
+                  "const config: CapacitorConfig = {\\n"
+                  f"  appId: '{app_id}',\\n"
+                  f"  appName: 'مطاعمنا {app}',\\n"
+                  "  webDir: 'dist',\\n"
+                  "  plugins: { CapacitorUpdater: {\\n"
+                  f"    appId: '{app_id}',\\n"
+                  "    updateUrl: 'https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-check',\\n"
+                  "    statsUrl: 'https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-stats',\\n"
+                  "    autoUpdate: 'atBackground',\\n"
+                  "    appReadyTimeout: 10000,\\n"
+                  "    periodCheckDelay: 600,\\n"
+                  "    autoDeletePrevious: false\\n"
+                  "  } }\\n"
+                  "}\\n"
+                  "export default config\\n"
+              )
+              print(f"Updater endpoint configured: {app} ({app_id})")
+          PY
+
       - name: Install dependencies
         working-directory: ${{ env.PROJECT_ROOT }}
         run: pnpm install --no-frozen-lockfile
@@ -71,6 +105,27 @@ jobs:
           pnpm --filter @mataemna/cashier build
           pnpm --filter @mataemna/driver build
           pnpm --filter @mataemna/admin build
+
+      - name: Build native APKs with the self-hosted updater endpoint
+        shell: bash
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/ota-apks"
+          for app in customer cashier driver; do
+            cd "$PROJECT_ROOT/apps/$app"
+            pnpm build
+            pnpm exec cap sync android
+            cd android
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+            apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+            test -n "$apk"
+            cp "$apk" "$GITHUB_WORKSPACE/ota-apks/mataemna-$app-ota-ready-debug.apk"
+            sha256sum "$GITHUB_WORKSPACE/ota-apks/mataemna-$app-ota-ready-debug.apk"
+          done
 
       - name: Create Capgo-compatible OTA bundles
         shell: bash
@@ -129,6 +184,13 @@ jobs:
           git commit -m "chore(mataemna): sync OTA backend and storage hardening" || echo "No archive changes"
           git pull --rebase origin main
           git push
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-ota-ready-debug-apks
+          path: ota-apks/*.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:
