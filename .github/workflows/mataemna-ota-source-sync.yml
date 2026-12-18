@@ -57,6 +57,7 @@ jobs:
           PY
 
       - name: Configure all three apps for the Supabase self-hosted updater
+        working-directory: ${{ env.PROJECT_ROOT }}
         shell: bash
         run: |
           set -euo pipefail
