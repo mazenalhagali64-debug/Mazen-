@@ -2,6 +2,12 @@ name: Mataemna OTA source sync and verification
 
 on:
   workflow_dispatch:
+    inputs:
+      build_native_apks:
+        description: "Build new native debug APKs (not needed for OTA-only releases)"
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
     paths:
@@ -113,6 +119,7 @@ jobs:
           pnpm --filter @mataemna/admin build
 
       - name: Build native APKs with the self-hosted updater endpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.build_native_apks
         shell: bash
         env:
           VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
@@ -214,6 +221,7 @@ jobs:
           git push
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.build_native_apks
         with:
           name: mataemna-ota-ready-debug-apks
           path: ota-apks/*.apk
