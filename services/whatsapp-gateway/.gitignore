@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+auth_info/
+session/
+*.session
+*.sqlite
+*.db
