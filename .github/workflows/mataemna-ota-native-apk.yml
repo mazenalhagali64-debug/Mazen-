@@ -1,0 +1,67 @@
+name: Mataemna OTA Android APK builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mataemna-ota-native-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer, cashier, driver]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Extract project source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          test -f "$RUNNER_TEMP/mataemna/pnpm-workspace.yaml"
+          echo "PROJECT_ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: pnpm install --no-frozen-lockfile
+      - name: Build web app and sync Capacitor
+        working-directory: ${{ env.PROJECT_ROOT }}
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          cd "apps/${{ matrix.app }}"
+          pnpm build
+          pnpm exec cap sync android
+      - name: Assemble debug APK
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-ota-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-ota-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-${{ matrix.app }}-ota-debug-apk
+          path: mataemna-${{ matrix.app }}-ota-debug.apk
+          if-no-files-found: error
+          retention-days: 14
