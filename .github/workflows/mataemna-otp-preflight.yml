@@ -46,6 +46,24 @@ jobs:
             echo
             echo "=== Customer package ==="
             cat "$root/apps/customer/package.json"
+            echo
+            echo "=== Customer auth.ts ==="
+            cat "$root/apps/customer/src/auth.ts"
+            echo
+            echo "=== Customer App.tsx ==="
+            cat "$root/apps/customer/src/App.tsx"
+            echo
+            echo "=== Supabase/client and shared source candidates ==="
+            find "$root/packages" "$root/apps/customer/src" -type f 2>/dev/null | grep -Ei 'supabase|client|types|api|auth' | head -n 100 | while read -r file; do
+              echo "--- $file"
+              sed -n '1,260p' "$file"
+            done
+            echo
+            echo "=== Supabase migrations ==="
+            find "$root/supabase/migrations" -maxdepth 1 -type f -name '*.sql' 2>/dev/null | sort | while read -r file; do
+              echo "--- $file"
+              cat "$file"
+            done
           } > report/otp-preflight.txt
           cat report/otp-preflight.txt
       - uses: actions/upload-artifact@v4
