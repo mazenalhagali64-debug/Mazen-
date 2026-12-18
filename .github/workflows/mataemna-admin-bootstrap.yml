@@ -112,7 +112,7 @@ jobs:
           pnpm --filter @mataemna/admin build
         env:
           VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
-VITE_SUPABASE_ANON_KEY:eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnliaXFsa252aGRnZXRwZCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk3NjA4ODM4LCJleHAiOjIxMTMxODQ4MzJ9.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
       - name: Package patched source and admin build
         shell: bash
         run: |
