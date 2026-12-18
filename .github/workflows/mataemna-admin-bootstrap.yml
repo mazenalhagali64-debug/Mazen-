@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   admin:
@@ -134,3 +136,26 @@ jobs:
           path: output/
           if-no-files-found: error
           retention-days: 14
+
+
+  deploy-admin:
+    needs: admin
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download built admin web
+        uses: actions/download-artifact@v4
+        with:
+          name: mataemna-admin-bootstrap
+          path: artifact
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload admin site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: artifact/admin-web
+      - name: Deploy admin site
+        id: deployment
+        uses: actions/deploy-pages@v4
