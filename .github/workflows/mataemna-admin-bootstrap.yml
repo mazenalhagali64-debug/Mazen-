@@ -118,6 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import os
           from pathlib import Path
           p = Path(os.environ["PROJECT_ROOT"]) / "apps/admin/dist/index.html"
           s = p.read_text()
