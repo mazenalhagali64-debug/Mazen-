@@ -17,6 +17,17 @@ Architecture scaffold only. No WhatsApp account has been linked, no QR has been 
 - Store only a keyed hash of each OTP; expire codes quickly and cap attempts/resends.
 - Redact QR values, OTPs, auth headers, and session data from logs.
 
+## API contract (implemented foundation)
+
+- `GET /health`: liveness only; no secrets or connection details.
+- `GET /v1/status`: authenticated status; never returns session data.
+- `POST /v1/pairing/start`: authenticated; starts the WhatsApp connection and observes a 15-second cooldown.
+- `GET /v1/pairing/qr`: authenticated; returns a QR image only while its 60-second in-memory challenge is valid.
+
+There is deliberately **no OTP send endpoint yet**. The customer app currently has no verified OTP challenge flow, and adding a message-sending endpoint before server-side challenge creation, durable rate limits, and verification storage would permit abuse.
+
+The runtime pins Baileys 7.2.4 and uses its SQLite auth-state adapter with Node's built-in `node:sqlite` (Node 22.13+). This avoids the demo-only multi-file auth helper, but SQLite itself is not encrypted by this application. The session directory therefore must be a provider-managed encrypted private persistent volume. The process refuses to start unless `SESSION_STORAGE_AT_REST=encrypted-volume` is explicitly configured; that setting is an operator attestation, not automatic encryption detection.
+
 ## API contract (planned)
 
 - `GET /health`: liveness only; no secrets or connection details.
@@ -65,3 +76,16 @@ References:
 4. Run automated unit tests and a real end-to-end test using the dedicated test number.
 5. Deploy only to a continuously running host with durable private storage. No free sleeping host is to be presented as reliable.
 6. Keep the official WhatsApp Business Platform as the recommended production option.
+
+
+## Local verification
+
+Run with Node.js 22.13 or newer:
+
+```sh
+npm install
+npm run check
+npm test
+```
+
+The GitHub Actions workflow runs the syntax and unit checks. A green CI run does not prove a WhatsApp account can link; that requires a real QR scan and an end-to-end test after secure hosting is configured.
