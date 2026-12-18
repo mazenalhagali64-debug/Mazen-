@@ -1,0 +1,42 @@
+name: Inspect Mataemna archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.2.2
+
+      - name: Inspect uploaded Mataemna archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="mataemna (4).zip"
+          test -f "$ARCHIVE" || { echo "Archive not found: $ARCHIVE"; exit 1; }
+
+          echo "=== ZIP CONTENTS ==="
+          unzip -Z1 "$ARCHIVE" | sed -n '1,250p'
+
+          mkdir -p "$RUNNER_TEMP/mataemna-inspect"
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/mataemna-inspect"
+
+          echo "=== PROJECT MARKERS ==="
+          find "$RUNNER_TEMP/mataemna-inspect" -maxdepth 5 \\( -name pnpm-workspace.yaml -o -name package.json -o -name capacitor.config.ts -o -name build.gradle -o -name AndroidManifest.xml \\) -print | sort
+
+          echo "=== REQUIRED APP DIRECTORIES ==="
+          for app in customer cashier driver; do
+            if find "$RUNNER_TEMP/mataemna-inspect" -type d -path "*/apps/$app" -print -quit | grep -q .; then
+              echo "FOUND apps/$app"
+            else
+              echo "MISSING apps/$app"
+            fi
+          done
+
+          echo "=== ARCHIVE SIZE ==="
+          du -h "$ARCHIVE"
