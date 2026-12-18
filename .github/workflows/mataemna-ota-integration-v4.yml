@@ -76,7 +76,7 @@ jobs:
           admin = Path("apps/admin/src/App.tsx")
           app_text = admin.read_text()
           if "import Updates from './Updates'" not in app_text:
-            app_text = app_text.replace("import { supabase", "import Updates from './Updates'\\nimport { supabase", 1)
+            app_text = app_text.replace("import { supabase", "import Updates from './Updates'\nimport { supabase", 1)
           app_text = app_text.replace("['settings', 'الإعدادات']]", "['settings', 'الإعدادات'], ['updates', 'تحديث التطبيقات']]")
           app_text = app_text.replace("{tab === 'settings' && <Settings />}", "{tab === 'settings' && <Settings />}{tab === 'updates' && <Updates />}")
           admin.write_text(app_text)
@@ -114,7 +114,7 @@ jobs:
             const publish = async () => {
               setMessage('')
               if (!file) return setMessage('اختر ملف ZIP أولاً.')
-              if (!/^\\d+\\.\\d+\\.\\d+$/.test(version)) return setMessage('رقم الإصدار يجب أن يكون بصيغة 1.2.3.')
+              if (!/^\d+\.\d+\.\d+$/.test(version)) return setMessage('رقم الإصدار يجب أن يكون بصيغة 1.2.3.')
               if (rollout < 1 || rollout > 100) return setMessage('نسبة النشر يجب أن تكون بين 1 و100.')
               setBusy(true)
               let path = ''
