@@ -22,6 +22,16 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 9
+      - name: Smoke test public Supabase OTA endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          check="$(curl --fail-with-body -sS -X POST "https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-check" -H "Content-Type: application/json" -d '{"app_id":"com.mataemna.customer","device_id":"ota-smoke-device-123456","version_build":"1.0.0","version_name":"builtin"}')"
+          echo "$check"
+          echo "$check" | grep -q "No update available"
+          stats="$(curl --fail-with-body -sS -X POST "https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/ota-stats" -H "Content-Type: application/json" -d '{}')"
+          echo "$stats"
+          echo "$stats" | grep -q '"ok":true'
       - name: Extract OTA-enabled source
         shell: bash
         run: |
