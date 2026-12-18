@@ -5,11 +5,18 @@ function Rests() {
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [cashierEnabled, setCashierEnabled] = useState(true)
+  const [waStatus, setWaStatus] = useState<any>(null)
+  const [waQr, setWaQr] = useState('')
+  const [waBusy, setWaBusy] = useState(false)
+  const [waMessage, setWaMessage] = useState('')
   const [days, setDays] = useState<string[]>(['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'])
   const [f, setF] = useState<any>({name:'',category:'مطاعم',description:'',phone:'',whatsapp:'',website:'',address:'',city:'',area:'',latitude:'',longitude:'',logo_url:'',cover_url:'',prep_minutes:'20',min_order:'0',delivery_fee:'0',delivery_radius_km:'5',delivery_enabled:true,pickup_enabled:false,service_zones:'',open_time:'09:00',close_time:'23:00',cashier_name:'',email:'',password:''})
   const load = async () => { const {data,error}=await supabase.from('restaurants').select('*').order('created_at',{ascending:false}); if(error) throw new Error(error.message); setList(data||[]) }
   useEffect(()=>{load().catch(e=>setMessage(e.message))},[])
   const set=(key:string,value:any)=>setF((old:any)=>({...old,[key]:value}))
+  const refreshWhatsApp = async () => {setWaBusy(true);setWaMessage('');try{const result=await call('whatsappStatus');setWaStatus(result);setWaMessage('تم تحديث حالة الاتصال.')}catch(e){setWaMessage((e as Error).message||'تعذّر فحص واتساب.')}finally{setWaBusy(false)}}
+  const startWhatsAppPairing = async () => {setWaBusy(true);setWaMessage('');setWaQr('');try{const result=await call('whatsappPairingStart');setWaStatus(result);setWaMessage('بدأ الاتصال. انتظر ظهور QR ثم اضغط عرض الرمز.')}catch(e){setWaMessage((e as Error).message||'تعذّر بدء الربط.')}finally{setWaBusy(false)}}
+  const showWhatsAppQr = async () => {setWaBusy(true);setWaMessage('');try{const result=await call('whatsappQr');const image=result?.qrDataUrl||result?.data?.qrDataUrl;if(!image)throw new Error('لم يصل رمز QR بعد. حدّث الحالة وحاول مجددًا.');setWaQr(image);setWaMessage('امسح الرمز من واتساب على الهاتف المخصص للتجربة.')}catch(e){setWaMessage((e as Error).message||'تعذّر عرض QR.')}finally{setWaBusy(false)}}
   const reset=()=>{setF({name:'',category:'مطاعم',description:'',phone:'',whatsapp:'',website:'',address:'',city:'',area:'',latitude:'',longitude:'',logo_url:'',cover_url:'',prep_minutes:'20',min_order:'0',delivery_fee:'0',delivery_radius_km:'5',delivery_enabled:true,pickup_enabled:false,service_zones:'',open_time:'09:00',close_time:'23:00',cashier_name:'',email:'',password:''});setDays(['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس']);setCashierEnabled(true);setEditing(null)}
   const edit=(r:any)=>{const h=r.opening_hours||{};setF({...r,latitude:r.latitude??'',longitude:r.longitude??'',prep_minutes:String(r.prep_minutes??20),min_order:String(r.min_order??0),delivery_fee:String(r.delivery_fee??0),delivery_radius_km:String(r.delivery_radius_km??5),service_zones:(r.service_zones||[]).join(', '),open_time:h.open||'09:00',close_time:h.close||'23:00',cashier_name:'',email:'',password:''});setDays(Array.isArray(h.days)?h.days:['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس']);setCashierEnabled(false);setEditing(r.id);setMessage('');window.scrollTo({top:0,behavior:'smooth'})}
   const submit=async()=>{setMessage('');setBusy(true);try{if(String(f.name||'').trim().length<2)throw new Error('اكتب اسم المطعم بشكل صحيح.');if(cashierEnabled&&!editing&&(!String(f.email||'').trim()||String(f.password||'').length<8))throw new Error('لإنشاء حساب كاشير، أدخل البريد وكلمة مرور من 8 أحرف على الأقل.');if((f.latitude!==''&&f.longitude==='')||(f.latitude===''&&f.longitude!==''))throw new Error('أدخل إحداثيي الموقع معًا أو اتركهما فارغين.');const payload={name:f.name,category:f.category,description:f.description,phone:f.phone,whatsapp:f.whatsapp,website:f.website,address:f.address,city:f.city,area:f.area,latitude:f.latitude,longitude:f.longitude,logo_url:f.logo_url,cover_url:f.cover_url,prep_minutes:f.prep_minutes,min_order:f.min_order,delivery_fee:f.delivery_fee,delivery_radius_km:f.delivery_radius_km,delivery_enabled:f.delivery_enabled,pickup_enabled:f.pickup_enabled,opening_hours:{days,open:f.open_time,close:f.close_time},service_zones:String(f.service_zones||'').split(',').map((x:string)=>x.trim()).filter(Boolean),cashier_name:f.cashier_name,email:f.email,password:f.password,create_cashier:!editing&&cashierEnabled};await call(editing?'updateRestaurant':'createRestaurant',editing?{...payload,restaurant_id:editing}:payload);setMessage(editing?'تم حفظ تعديلات المطعم بنجاح ✓':'تم إنشاء المطعم بنجاح ✓');reset();await load()}catch(e){setMessage((e as Error).message||'تعذّر حفظ المطعم.')}finally{setBusy(false)}}
@@ -19,6 +26,20 @@ function Rests() {
   return <div className="pad rf-wrap">
     <div className="rf-heading"><div><span className="rf-kicker">إدارة الشركاء</span><h2>{editing?'تعديل بيانات المطعم':'إضافة مطعم جديد'}</h2><p>أدخل بيانات المطعم مرة واحدة لتظهر بصورة صحيحة للزبائن وتكون جاهزة لاستقبال الطلبات.</p></div><span className="rf-step">{editing?'تعديل':'ملف جديد'}</span></div>
     {message&&<div className={message.includes('✓')?'rf-success':'err'}>{message}</div>}
+    <div className="rf-card">
+      <section className="rf-section">
+        <h3>ربط واتساب التجريبي عبر QR</h3>
+        <p className="rf-hint">هذا الربط تجريبي وغير رسمي وقد يعرّض الرقم للتقييد. استخدم رقم التجربة المخصص فقط، ولا تمسح الرمز من رقمك الأساسي.</p>
+        <div className="rf-actions">
+          <button className="cta" disabled={waBusy} onClick={startWhatsAppPairing}>{waBusy?'جارٍ التنفيذ...':'بدء الربط / توليد QR'}</button>
+          <button className="ghost" disabled={waBusy} onClick={showWhatsAppQr}>عرض QR</button>
+          <button className="ghost" disabled={waBusy} onClick={refreshWhatsApp}>تحديث الحالة</button>
+        </div>
+        {waStatus&&<p className="rf-hint">حالة واتساب: <b>{waStatus.state||'غير معروفة'}</b></p>}
+        {waMessage&&<p className="rf-hint">{waMessage}</p>}
+        {waQr&&<div className="rf-qr"><img src={waQr} alt="رمز ربط واتساب المؤقت" style={{width:260,maxWidth:'100%',height:'auto',background:'#fff',padding:12,borderRadius:12}}/><p className="rf-hint">الرمز مؤقت. لا تشاركه مع أي شخص.</p></div>}
+      </section>
+    </div>
     <div className="rf-card">
       <section className="rf-section"><h3>١. معلومات المطعم</h3><div className="rf-grid">
         {field('اسم المطعم *','name','text','مثال: مطعم الشام')}
