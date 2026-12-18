@@ -1,4 +1,4 @@
-name: Mataemna Android Test APKs
+name: Mataemna Android OTA Test APKs
 
 on:
   workflow_dispatch:
