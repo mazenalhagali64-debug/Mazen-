@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: mataemna-ota-source-sync
+  group: mataemna-ota-source-sync-v2
   cancel-in-progress: true
 
 jobs:
