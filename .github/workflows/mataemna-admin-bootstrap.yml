@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/mataemna-admin-bootstrap.yml"
+      - "patches/mataemna-admin/**"
 
 permissions:
   contents: write
@@ -151,13 +152,44 @@ jobs:
           print("Rewrote admin asset URLs to relative paths")
           PY
 
+      - name: Setup Java for Android manager APK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build Android manager test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT/apps/admin"
+          pnpm add @capacitor/core@^7.0.0
+          pnpm add -D @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0
+          cat > capacitor.config.ts <<'EOF'
+          import type { CapacitorConfig } from '@capacitor/cli'
+          const config: CapacitorConfig = {
+            appId: 'com.mataemna.admin',
+            appName: 'مطاعمنا المدير',
+            webDir: 'dist'
+          }
+          export default config
+          EOF
+          pnpm exec cap add android
+          pnpm exec cap sync android
+          cd android
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          cp "$apk" "$GITHUB_WORKSPACE/output/mataemna-admin-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/mataemna-admin-debug.apk"
       - name: Package patched source and admin build
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p output
           cd "$PROJECT_ROOT"
-          zip -qr "$GITHUB_WORKSPACE/output/mataemna-admin-bootstrap-source.zip" . -x "**/node_modules/**" "**/.git/**" "**/android/.gradle/**"
+          zip -qr "$GITHUB_WORKSPACE/output/mataemna-admin-bootstrap-source.zip" . -x "**/node_modules/**" "**/.git/**" "**/android/**"
           cp -r apps/admin/dist "$GITHUB_WORKSPACE/output/admin-web"
           # Keep generated source/build artifacts inside this workflow run.
           # Do not push from the workflow: that races with concurrent repository updates.
