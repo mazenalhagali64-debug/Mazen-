@@ -119,11 +119,11 @@ jobs:
           app = root / "apps/admin/src/App.tsx"
           source = app.read_text()
           start = source.index("function Rests() {")
-          end = source.index("\\nfunction Reports() {", start)
+          end = source.index("\nfunction Reports() {", start)
           replacement = (workspace / "patches/mataemna-admin/Rests.tsx").read_text().rstrip()
           app.write_text(source[:start] + replacement + source[end:])
           styles = root / "apps/admin/src/styles.css"
-          styles.write_text(styles.read_text() + "\\n" + (workspace / "patches/mataemna-admin/restaurant-admin.css").read_text())
+          styles.write_text(styles.read_text() + "\n" + (workspace / "patches/mataemna-admin/restaurant-admin.css").read_text())
           print("Restaurant form and responsive styling applied.")
           PY
       - name: Install dependencies and build admin
