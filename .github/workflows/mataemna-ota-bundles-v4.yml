@@ -57,13 +57,10 @@ jobs:
               > "$GITHUB_WORKSPACE/out/$app-cli.json"
             echo "Capgo CLI output for $app:"
             cat "$GITHUB_WORKSPACE/out/$app-cli.json"
-            bundle="$(find . -type f -name '*.zip' -not -path '*/node_modules/*' -print -quit)"
-            if [ -z "$bundle" ]; then
-              echo "No bundle zip was created. Files in app directory:"
-              find . -maxdepth 3 -type f | head -80
-              exit 1
-            fi
-            mv "$bundle" "$GITHUB_WORKSPACE/out/$app-$OTA_VERSION.zip"
+            filename="$(jq -r '.filename' "$GITHUB_WORKSPACE/out/$app-cli.json")"
+            test -n "$filename"
+            test -f "$filename"
+            mv "$filename" "$GITHUB_WORKSPACE/out/$app-$OTA_VERSION.zip"
             cd "$PROJECT_ROOT"
           done
           printf 'OTA_VERSION=%s\n' "$OTA_VERSION" > "$GITHUB_WORKSPACE/out/README.txt"
