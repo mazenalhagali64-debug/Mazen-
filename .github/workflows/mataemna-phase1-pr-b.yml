@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: 2.57.4
+          version: latest
       - name: Initialize isolated local Supabase config
         shell: bash
         run: |
