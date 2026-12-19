@@ -38,6 +38,9 @@ jobs:
           found="$(find "$RUNNER_TEMP/mataemna" -path '*/apps/customer/package.json' -print -quit)"
           test -n "$found"
           root="$(dirname "$(dirname "$(dirname "$found")")")"
+          mkdir -p "$root/supabase/migrations"
+          cp supabase/migrations/0007_require_verified_customer_phone.sql "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          python3 patches/apply-customer-otp.py "$root"
           cd "$root"
           pnpm install --lockfile-only --no-frozen-lockfile
           mkdir -p "$GITHUB_WORKSPACE/mataemna-ota"
@@ -223,8 +226,8 @@ jobs:
           exit 1
 
   persist-lockfiles:
-    needs: [build-apps, gateway-ci-and-docker]
-    if: github.event_name == 'pull_request'
+    needs: [prepare-lockfiles, build-apps, gateway-ci-and-docker]
+    if: always() && github.event_name == 'pull_request' && needs.prepare-lockfiles.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
