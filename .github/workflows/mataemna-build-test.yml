@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "mataemna*.zip"
+      - "mataemna-source-overlay.zip"
       - ".github/workflows/mataemna-build-test.yml"
   push:
     branches: [main]
@@ -46,7 +47,11 @@ jobs:
             test -n "$found"
             root="$(dirname "$(dirname "$(dirname "$found")")")"
           fi
+          if [ -f "mataemna-source-overlay.zip" ]; then unzip -oq "mataemna-source-overlay.zip" -d "$root"; fi
           test -f "$root/pnpm-workspace.yaml"
+          grep -q "requestPhoneOtp" "$root/apps/customer/src/auth.ts"
+          grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          grep -q "auth.users" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
           test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"
           echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
       - name: Setup Node
