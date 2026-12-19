@@ -302,4 +302,61 @@ for css_path, css in [
         css_path.write_text(source.rstrip()+"\n"+css,encoding="utf-8")
 
 
+
+replace_once(admin,
+"""const TABS: [string, string][] = [['dash', 'المراقبة'], ['rests', 'المطاعم'], ['reports', 'الشكاوى'], ['blocked', 'المحظورون'], ['reviews', 'التقييمات'], ['settings', 'الإعدادات'], ['updates', 'تحديث التطبيقات']]""",
+"""const TABS: [string, string][] = [['dash', 'المراقبة'], ['rests', 'المطاعم'], ['whatsapp', 'ربط واتساب'], ['reports', 'الشكاوى'], ['blocked', 'المحظورون'], ['reviews', 'التقييمات'], ['settings', 'الإعدادات'], ['updates', 'تحديث التطبيقات']]""")
+
+replace_once(admin,
+"""{tab === 'blocked' && <Blocked />}{tab === 'reviews' && <Reviews />}{tab === 'settings' && <Settings />}{tab === 'updates' && <Updates />}</div>)""",
+"""{tab === 'whatsapp' && <WhatsAppPanel />}{tab === 'blocked' && <Blocked />}{tab === 'reviews' && <Reviews />}{tab === 'settings' && <Settings />}{tab === 'updates' && <Updates />}</div>)""")
+
+replace_once(admin,
+"""function Reports() {""",
+"""function WhatsAppPanel() {
+  const [status, setStatus] = useState<any>(null)
+  const [qr, setQr] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const refresh = async () => {
+    try {
+      const s = await call('whatsappStatus', {})
+      setStatus(s)
+      if (s.qrAvailable) {
+        const q = await call('whatsappQr', {})
+        setQr(q.qrDataUrl || '')
+      } else setQr('')
+      setMessage('')
+    } catch (e) { setMessage((e as Error).message || 'تعذّر الاتصال بخدمة واتساب.') }
+  }
+  useEffect(() => {
+    void refresh()
+    const timer = setInterval(() => { void refresh() }, 5000)
+    return () => clearInterval(timer)
+  }, [])
+  const start = async () => {
+    setBusy(true); setMessage('')
+    try {
+      await call('whatsappPairingStart', {})
+      setMessage('بدأ الربط. افتح واتساب في الهاتف ثم الأجهزة المرتبطة واختر ربط جهاز.')
+      await refresh()
+    } catch (e) { setMessage((e as Error).message || 'تعذّر بدء الربط.') }
+    finally { setBusy(false) }
+  }
+  const connected = status?.state === 'connected'
+  return <div className="pad"><div className="card"><div className="in">
+    <h3 style={{ marginTop: 0 }}>ربط رقم واتساب لإرسال رموز التحقق</h3>
+    <p className="muted">استخدم رقماً مخصصاً للخدمة، وافتح واتساب على الهاتف لمسح رمز QR من الأجهزة المرتبطة.</p>
+    <div className="row"><b>حالة الاتصال</b><span className={'badge' + (connected ? '' : ' off')}>{connected ? 'متصل ✓' : status?.state === 'qr_pending' ? 'بانتظار المسح' : status?.state || 'جارٍ الفحص'}</span></div>
+    {status?.connectedAt && <p className="muted">اتصل منذ: {fmt(status.connectedAt)}</p>}
+    {qr && <div style={{ textAlign: 'center', padding: 12 }}><img src={qr} alt="رمز QR لربط واتساب" style={{ width: 'min(320px, 100%)', height: 'auto', background: '#fff', padding: 8, borderRadius: 12 }} /><p className="muted">امسح الرمز من واتساب ← الأجهزة المرتبطة ← ربط جهاز. الرمز مؤقت ويتجدد تلقائياً.</p></div>}
+    {message && <div className="err">{message}</div>}
+    <div className="acts"><button className="cta" disabled={busy || connected} onClick={start}>{busy ? 'جارٍ بدء الربط…' : connected ? 'واتساب متصل' : 'بدء ربط رقم واتساب'}</button>
+      <button className="ghost" onClick={() => void refresh()}>تحديث الحالة وQR</button></div>
+    <p className="muted" style={{ fontSize: 12 }}>لا تضع كلمة مرور واتساب هنا. لا تشارك QR مع أي شخص؛ من يمسحه يستطيع ربط جهاز بحساب الرقم.</p>
+  </div></div></div>
+}
+
+function Reports() {""")
+
 print("restaurant offers and admin editor patch applied")
