@@ -47,3 +47,25 @@ test('rejects invalid keys and refuses to overwrite data with a wrong key', asyn
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('serializes concurrent credential and key updates without losing either', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'mataemna-auth-'))
+  const filePath = path.join(directory, 'auth.enc')
+  const encryptionKey = randomBytes(32).toString('hex')
+  try {
+    const auth = await useEncryptedAuthState({ filePath, encryptionKey })
+    auth.state.creds.registered = true
+    await Promise.all([
+      auth.saveCreds(),
+      auth.state.keys.set({ session: { 'peer.concurrent': Buffer.from('concurrent-key') } })
+    ])
+    await auth.close()
+    const restored = await useEncryptedAuthState({ filePath, encryptionKey })
+    assert.equal(restored.state.creds.registered, true)
+    const keys = await restored.state.keys.get('session', ['peer.concurrent'])
+    assert.equal(Buffer.from(keys['peer.concurrent']).toString(), 'concurrent-key')
+    await restored.close()
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
