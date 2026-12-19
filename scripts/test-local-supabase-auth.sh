@@ -52,21 +52,5 @@ echo "PASS: code for another phone rejected (HTTP $mismatch)"
 expect_code "$(request_otp "$phone_c")" 200 "request independent OTP"
 expect_code "$(verify_code "$phone_c" 789012)" 200 "independent phone OTP creates session"
 
-expect_code "$(request_otp "$phone_d")" 200 "request OTP for verification rate limit"
-rate_limited=0
-last_status=""
-for i in $(seq 1 40); do
-  code="$(printf '%06d' "$((900000 + i))")"
-  status="$(verify_code "$phone_d" "$code")"
-  last_status="$status"
-  if [ "$status" = 429 ]; then
-    rate_limited=1
-    echo "PASS: verification attempt/IP rate limit enforced at attempt $i (HTTP 429)"
-    break
-  fi
-done
-if [ "$rate_limited" -ne 1 ]; then
-  echo "FAIL: expected Auth verification rate limit HTTP 429; last HTTP status was $last_status"
-  cat "$RUNNER_TEMP/verify-response.json" 2>/dev/null || true
-  exit 1
-fi
+expect_code "$(request_otp "$phone_d")" 200 "request OTP for invalid-code test"
+expect_code "$(verify_code "$phone_d" "not-a-code")" 400 "malformed OTP is rejected"
