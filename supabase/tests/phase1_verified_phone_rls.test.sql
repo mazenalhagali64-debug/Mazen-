@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(10);
+select plan(12);
 
 select has_index('public', 'profiles', 'profiles_phone_unique_verified_idx',
   'profiles phone has a unique partial index');
