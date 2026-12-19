@@ -152,7 +152,7 @@ function Rests() {
       ...payload, ...(editing ? { restaurant_id: editing } : {})
     }), () => { setF({ ...blank }); setEditing('') })
   }
-  return (<div className="pad">{m && <div className="err">{m}</div>}
+  return (<div className="pad"><style>{".admin-rest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.admin-rest-grid input{margin:4px 0 10px}.admin-rest-check{display:flex;align-items:center;gap:8px;margin:8px 0}.admin-rest-check input{width:auto;margin:0}.admin-cashier-fields{margin:12px 0;padding:12px;background:#F7F2EA;border-radius:12px}.admin-cashier-fields summary{font-weight:700;cursor:pointer}@media(max-width:480px){.admin-rest-grid{grid-template-columns:1fr}}"} </style>{m && <div className="err">{m}</div>}
     <div className="card"><div className="in">
       <b>{editing ? 'تعديل بيانات المطعم' : 'إضافة مطعم جديد'}</b>
       <label>اسم المطعم</label><input value={f.name} onChange={e => set('name', e.target.value)} />
