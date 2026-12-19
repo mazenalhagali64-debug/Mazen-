@@ -7,7 +7,8 @@ on:
     branches: [main]
     paths:
       - "mataemna*.zip"
-      - "mataemna-source-overlay.zip"
+      - "patches/apply-customer-otp.py"
+      - "supabase/migrations/0007_require_verified_customer_phone.sql"
       - ".github/workflows/mataemna-build-test.yml"
   push:
     branches: [main]
@@ -47,7 +48,9 @@ jobs:
             test -n "$found"
             root="$(dirname "$(dirname "$(dirname "$found")")")"
           fi
-          if [ -f "mataemna-source-overlay.zip" ]; then unzip -oq "mataemna-source-overlay.zip" -d "$root"; fi
+          mkdir -p "$root/supabase/migrations"
+          cp supabase/migrations/0007_require_verified_customer_phone.sql "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          python3 patches/apply-customer-otp.py "$root"
           test -f "$root/pnpm-workspace.yaml"
           grep -q "requestPhoneOtp" "$root/apps/customer/src/auth.ts"
           grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
