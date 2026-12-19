@@ -23,7 +23,7 @@ The Edge Function sends `POST /v1/messages/otp` with:
 - A cryptographically random nonce consumed once.
 - A small JSON body containing E.164 phone, Supabase-generated OTP, and request ID.
 
-The gateway rejects invalid signatures, stale timestamps, replayed nonces, malformed numbers/codes, and rate-limited requests. Current per-process limits are 3 OTP deliveries per phone per hour and 20 per source IP per hour. OTP values, QR payloads, and secrets are never written to application logs or returned in API responses.
+The gateway rejects invalid signatures, stale timestamps, replayed nonces, malformed numbers/codes, and rate-limited requests. Current per-process limits are 3 OTP deliveries per phone per hour and 20 per source IP per hour. OTP values and secrets are never written to application logs or returned to clients. The short-lived QR image is returned only to the authenticated admin UI through `admin-api` for pairing; it is not written to logs.
 
 Replay protection uses the shared atomic `private.gateway_nonces` table through the `consume_gateway_nonce` RPC. Per-phone and ingress-IP delivery counters are still process-local, so keep one active gateway instance until shared atomic rate-limit storage and instance fencing are implemented and tested. The gateway sees the Auth Hook's ingress address, which may be a shared Supabase egress IP rather than the customer's IP; Supabase Auth's own per-client-IP limit is the actual customer-IP control. The gateway's 20/hour ingress cap is deliberately conservative and must be aligned with the project's total Auth SMS quota before real use.
 
@@ -36,6 +36,8 @@ The Meta WhatsApp Business Cloud API is a different transport and requires a reg
 ## Required secrets (manual setup; never place them in Git or chat)
 
 Supabase Edge Function secrets:
+- `WHATSAPP_GATEWAY_URL`: HTTPS base URL used by the admin-only pairing proxy in `admin-api`.
+- `WHATSAPP_GATEWAY_TOKEN`: the gateway's `GATEWAY_ADMIN_TOKEN`, used only server-side by `admin-api` for status and QR pairing.
 - `SEND_SMS_HOOK_SECRET`: exact Standard Webhooks secret generated for the Auth Hook.
 - `WA_OTP_ENABLED=false` initially; enable only after manual review and a successful approved test.
 - `WA_GATEWAY_URL`: HTTPS base URL of the gateway.
