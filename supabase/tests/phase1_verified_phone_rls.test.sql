@@ -88,12 +88,13 @@ where id = '20000000-0000-4000-8000-000000000001';
 select throws_ok(
   $$ update public.profiles set phone = '0933000001' where id = '20000000-0000-4000-8000-000000000002' $$,
   '23505',
+  null,
   'duplicate profile phone is rejected'
 );
 
 -- Anonymous users have no visibility and cannot call checkout.
 set local role anon;
-select is((select count(*) from public.orders), 0::bigint, 'anonymous sees no orders');
+select ok(not has_table_privilege(current_user, 'public.orders', 'select'), 'anonymous cannot select orders');
 select throws_ok(
   $$ select public.place_order(null, '[]'::jsonb, 'Anonymous', null, 'Test address', 33.54, 36.36, null, null) $$,
   'P0001', 'AUTH_REQUIRED', 'anonymous checkout is rejected'
