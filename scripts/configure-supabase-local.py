@@ -49,7 +49,7 @@ settings = {
     "enable_confirmations": "true",
     "max_frequency": '"1s"',
     "otp_length": "6",
-    "otp_expiry": "300",
+    "otp_expiry": "5",
 }
 if bounds is None:
     lines += ["", "[auth.sms]"] + [f"{key} = {value}" for key, value in settings.items()]
@@ -71,6 +71,7 @@ test_values = [
     '"+15555550124" = "654321"',
     '"+15555550125" = "789012"',
     '"+15555550126" = "345678"',
+    '"+15555550127" = "567890"',
 ]
 if bounds is None:
     lines += ["", "[auth.sms.test_otp]"] + test_values
