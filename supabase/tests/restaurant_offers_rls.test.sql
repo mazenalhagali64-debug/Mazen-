@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(10);
+select plan(9);
 
 select has_table('public', 'restaurant_offers', 'restaurant offers table exists');
 select ok((select relrowsecurity from pg_class where oid = 'public.restaurant_offers'::regclass),
