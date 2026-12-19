@@ -60,10 +60,10 @@ jobs:
         run: |
           set -euo pipefail
           attempt=1
-          until supabase start --exclude studio,logflare,vector --yes; do
+          until timeout 90s supabase start --exclude studio,logflare,vector --yes; do
             if [ "$attempt" -ge 4 ]; then
               echo "Supabase local stack failed after $attempt attempts; collecting Docker diagnostics."
-              supabase start --debug || true
+              timeout 30s supabase start --debug || true
               docker ps -a --no-trunc || true
               for container_id in $(docker ps -aq); do
                 echo "===== docker logs $container_id ====="
