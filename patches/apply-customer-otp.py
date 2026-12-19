@@ -115,7 +115,7 @@ elif "onClick={sendCode}" not in s:
     raise SystemExit("Cannot find checkout phone input; refusing partial patch")
 s = s.replace(
     '<button className="cta" disabled={busy || !r.is_open} onClick={send}>',
-    '<button className="cta" disabled={busy || !r.is_open || verifiedPhone !== toSyrianLocal(phone)} onClick={send>'
+    '<button className="cta" disabled={busy || !r.is_open || verifiedPhone !== toSyrianLocal(phone)} onClick={send}>'
 )
 app.write_text(s)
 
