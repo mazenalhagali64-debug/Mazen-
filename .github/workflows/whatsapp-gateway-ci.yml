@@ -24,7 +24,7 @@ jobs:
           node-version: "22.13.1"
       - name: Install dependencies
         working-directory: services/whatsapp-gateway
-        run: npm install --ignore-scripts=false
+        run: npm install --package-lock-only --ignore-scripts=false && npm ci
       - name: Syntax check
         working-directory: services/whatsapp-gateway
         run: npm run check

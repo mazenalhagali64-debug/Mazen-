@@ -1,0 +1,259 @@
+name: Mataemna Phase 1 - PR-A CI hardening
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mataemna*.zip"
+      - "mataemna-ota/**"
+      - "services/whatsapp-gateway/**"
+      - "patches/**"
+      - ".github/workflows/mataemna-build-test.yml"
+      - ".github/workflows/mataemna-phase1-pr-a.yml"
+      - ".github/workflows/whatsapp-gateway-ci.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  prepare-lockfiles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.1"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Generate workspace lockfile from source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          found="$(find "$RUNNER_TEMP/mataemna" -path '*/apps/customer/package.json' -print -quit)"
+          test -n "$found"
+          root="$(dirname "$(dirname "$(dirname "$found")")")"
+          mkdir -p "$root/supabase/migrations"
+          cp supabase/migrations/0007_require_verified_customer_phone.sql "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          python3 patches/apply-customer-otp.py "$root"
+          cd "$root"
+          pnpm install --lockfile-only --no-frozen-lockfile
+          mkdir -p "$GITHUB_WORKSPACE/mataemna-ota"
+          cp pnpm-lock.yaml "$GITHUB_WORKSPACE/mataemna-ota/pnpm-lock.yaml"
+      - name: Generate WhatsApp gateway npm lockfile
+        working-directory: services/whatsapp-gateway
+        run: npm install --package-lock-only --ignore-scripts=false
+      - name: Upload generated lockfiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-lockfiles
+          path: |
+            mataemna-ota/pnpm-lock.yaml
+            services/whatsapp-gateway/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
+
+  baseline-main:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        app: [customer, cashier, driver, admin]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Extract latest main source and build
+        shell: bash
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          found="$(find "$RUNNER_TEMP/mataemna" -path "*/apps/$APP/package.json" -print -quit)"
+          test -n "$found"
+          root="$(dirname "$(dirname "$(dirname "$found")")")"
+          cd "$root"
+          pnpm install --lockfile-only --no-frozen-lockfile
+          pnpm install --frozen-lockfile
+          cd "apps/$APP"
+          pnpm build
+          if [ "$APP" != "admin" ]; then
+            if [ ! -d android ]; then pnpm exec cap add android; fi
+            pnpm exec cap sync android
+            cd android
+            chmod +x ./gradlew
+            for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 assembleDebug; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 15))
+          done
+          fi
+
+  build-apps:
+    needs: prepare-lockfiles
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer, cashier, driver, admin]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase1-lockfiles
+          path: .phase1-lockfiles
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Extract PR source, apply lockfile and OTP patch
+        shell: bash
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mataemna"
+          unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          found="$(find "$RUNNER_TEMP/mataemna" -path "*/apps/$APP/package.json" -print -quit)"
+          test -n "$found"
+          root="$(dirname "$(dirname "$(dirname "$found")")")"
+          cp .phase1-lockfiles/mataemna-ota/pnpm-lock.yaml "$root/pnpm-lock.yaml"
+          mkdir -p "$root/supabase/migrations"
+          cp supabase/migrations/0007_require_verified_customer_phone.sql "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          python3 patches/apply-customer-otp.py "$root"
+          python3 patches/apply-app-ci-scripts.py "$root"
+          echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Install dependencies with frozen lockfile
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: pnpm install --frozen-lockfile
+      - name: Lint application
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}
+        run: pnpm run lint
+      - name: Test application
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}
+        run: pnpm test
+      - name: Build web app
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}
+        env:
+          VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
+        run: pnpm build
+      - name: Build Android debug APK
+        if: matrix.app != 'admin'
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -d android ]; then pnpm exec cap add android; fi
+          pnpm exec cap sync android
+          cd android
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          apk="$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          test -n "$apk"
+          sha256sum "$apk"
+      - name: Upload admin preview
+        if: matrix.app == 'admin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-admin-pr-a-preview
+          path: ${{ env.PROJECT_ROOT }}/apps/admin/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  gateway-ci-and-docker:
+    needs: prepare-lockfiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase1-lockfiles
+          path: .phase1-lockfiles
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.1"
+      - name: Install gateway dependencies with npm ci
+        working-directory: services/whatsapp-gateway
+        run: |
+          cp ../../.phase1-lockfiles/services/whatsapp-gateway/package-lock.json package-lock.json
+          npm ci
+      - name: Syntax check and unit tests
+        working-directory: services/whatsapp-gateway
+        run: |
+          npm run check
+          npm test
+      - name: Build Docker image
+        run: docker build -t mataemna-whatsapp-gateway:pr-a ./services/whatsapp-gateway
+      - name: Run container and verify health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          token="ci-admin-token-0123456789-abcdefghijklmnopqrstuvwxyz"
+          key="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          docker run -d --name mataemna-gateway-ci -p 8787:8787 \
+            -e GATEWAY_ADMIN_TOKEN="$token" \
+            -e SESSION_ENCRYPTION_KEY="$key" \
+            mataemna-whatsapp-gateway:pr-a
+          trap 'docker logs mataemna-gateway-ci || true; docker rm -f mataemna-gateway-ci >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8787/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+
+  persist-lockfiles:
+    needs: [prepare-lockfiles, build-apps, gateway-ci-and-docker]
+    if: always() && github.event_name == 'pull_request' && needs.prepare-lockfiles.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase1-lockfiles
+          path: .
+      - name: Commit CI-generated lockfiles to PR branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mataemna-ota/pnpm-lock.yaml services/whatsapp-gateway/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(mataemna): add reproducible dependency lockfiles"
+            git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
+          else
+            echo "Lockfiles already match generated dependency graph."
+          fi
