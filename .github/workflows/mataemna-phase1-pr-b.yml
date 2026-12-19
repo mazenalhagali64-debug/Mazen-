@@ -38,7 +38,9 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Send SMS Hook
-        run: deno check supabase/functions/send-sms/index.ts
+        run: |
+          deno check supabase/functions/send-sms/index.ts
+          deno test --allow-env supabase/functions/send-sms/index.test.ts
 
   local-supabase:
     runs-on: ubuntu-latest
