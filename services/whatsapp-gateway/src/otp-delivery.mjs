@@ -4,7 +4,7 @@ import { safeTokenMatch } from './security.mjs'
 const OTP_PATH = '/v1/messages/otp'
 const WINDOW_MS = 60_000
 const PHONE_HOUR_LIMIT = 3
-const IP_HOUR_LIMIT = 100
+const IP_HOUR_LIMIT = 20
 
 function digest(secret, value) {
   return createHmac('sha256', secret).update(value).digest()
