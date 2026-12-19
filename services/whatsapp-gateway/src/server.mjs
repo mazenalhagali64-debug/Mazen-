@@ -3,28 +3,26 @@ import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import QRCode from 'qrcode'
-import makeWASocket, { DisconnectReason, useSqliteAuthState } from '@whiskeysockets/baileys'
+import makeWASocket, { DisconnectReason } from '@whiskeysockets/baileys'
 import { safeTokenMatch, isWithinDirectory } from './security.mjs'
+import { useEncryptedAuthState } from './encrypted-auth-state.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
 const HOST = process.env.HOST || '0.0.0.0'
 const ADMIN_TOKEN = process.env.GATEWAY_ADMIN_TOKEN || ''
 const SESSION_DIR = path.resolve(process.env.SESSION_DIR || '/var/lib/mataemna-whatsapp')
-const SESSION_DB = path.resolve(process.env.SESSION_DB_PATH || path.join(SESSION_DIR, 'auth.sqlite'))
-const STORAGE_AT_REST = process.env.SESSION_STORAGE_AT_REST || 'unset'
+const SESSION_FILE = path.resolve(process.env.SESSION_FILE_PATH || path.join(SESSION_DIR, 'auth-state.enc'))
+const SESSION_ENCRYPTION_KEY = process.env.SESSION_ENCRYPTION_KEY || ''
 
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('PORT is invalid')
 if (Buffer.byteLength(ADMIN_TOKEN) < 32) throw new Error('GATEWAY_ADMIN_TOKEN must be at least 32 bytes')
-if (STORAGE_AT_REST !== 'encrypted-volume') {
-  throw new Error('Refusing to start: mount an encrypted private volume and set SESSION_STORAGE_AT_REST=encrypted-volume')
-}
-if (!isWithinDirectory(SESSION_DB, SESSION_DIR)) throw new Error('SESSION_DB_PATH must be inside SESSION_DIR')
+if (!isWithinDirectory(SESSION_FILE, SESSION_DIR)) throw new Error('SESSION_FILE_PATH must be inside SESSION_DIR')
 
 await fs.mkdir(SESSION_DIR, { recursive: true, mode: 0o700 })
 await fs.chmod(SESSION_DIR, 0o700)
 process.umask(0o077)
 
-const auth = await useSqliteAuthState({ dbPath: SESSION_DB, driver: 'node:sqlite' })
+const auth = await useEncryptedAuthState({ filePath: SESSION_FILE, encryptionKey: SESSION_ENCRYPTION_KEY })
 let socket = null
 let state = auth.state.creds.registered ? 'connecting' : 'disconnected'
 let qrValue = null
@@ -33,6 +31,9 @@ let connectedAt = null
 let lastError = null
 let startPromise = null
 let lastPairingStart = 0
+let reconnectTimer = null
+let reconnectAttempts = 0
+let shuttingDown = false
 
 function cleanExpiredQr() {
   if (qrValue && Date.now() >= qrExpiresAt) {
@@ -63,6 +64,7 @@ async function startConnection() {
     if (update.connection === 'open') {
       state = 'connected'
       connectedAt = new Date().toISOString()
+      reconnectAttempts = 0
       qrValue = null
       qrExpiresAt = 0
     }
@@ -73,6 +75,26 @@ async function startConnection() {
       qrValue = null
       qrExpiresAt = 0
       state = code === DisconnectReason.loggedOut ? 'logged_out' : 'disconnected'
+      if (code !== DisconnectReason.loggedOut && !shuttingDown && !reconnectTimer) {
+        const delay = Math.min(30_000, 1_000 * (2 ** Math.min(reconnectAttempts, 5)))
+        reconnectAttempts += 1
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null
+          startConnection().catch(error => {
+            state = 'error'
+            lastError = 'reconnect_failed'
+            console.error('gateway_reconnect_failed', error instanceof Error ? error.message : 'unknown')
+            if (!shuttingDown && !reconnectTimer) {
+              reconnectTimer = setTimeout(() => {
+                reconnectTimer = null
+                startConnection().catch(() => { state = 'error'; lastError = 'reconnect_failed' })
+              }, 30_000)
+              reconnectTimer.unref?.()
+            }
+          })
+        }, delay)
+        reconnectTimer.unref?.()
+      }
     }
   })
 }
@@ -125,7 +147,6 @@ const server = http.createServer(async (req, res) => {
 
     return json(res, 404, { error: 'not_found' })
   } catch (error) {
-    // Never log request headers, QR payloads, OTPs, or Baileys auth state.
     console.error('gateway_request_failed', error instanceof Error ? error.message : 'unknown')
     return json(res, 500, { error: 'internal_error' })
   }
@@ -143,9 +164,12 @@ server.listen(PORT, HOST, () => {
 })
 
 async function shutdown() {
+  shuttingDown = true
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  reconnectTimer = null
   server.close()
   try { socket?.end(undefined) } catch {}
-  try { auth.close() } catch {}
+  try { await auth.close() } catch {}
 }
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
