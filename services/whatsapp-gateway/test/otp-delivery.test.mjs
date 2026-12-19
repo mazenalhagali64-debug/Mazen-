@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac, randomBytes } from 'node:crypto'
 import { createOtpDelivery } from '../src/otp-delivery.mjs'
+import { createFakeWhatsAppProvider } from './fake-whatsapp-provider.mjs'
 
 const bearerSecret = 'test-bearer-secret-0123456789-abcdefghijk'
 const hmacSecret = 'test-hmac-secret-0123456789-abcdefghijk'
@@ -10,12 +11,7 @@ const phoneE164 = '+4915112345678'
 function harness({ time = 1_800_000_000_000, limit = 3 } = {}) {
   let now = time
   const sent = []
-  const provider = {
-    async sendVerificationMessage(input) {
-      sent.push(input)
-      return { providerMessageId: 'fake-provider-message' }
-    }
-  }
+  const provider = createFakeWhatsAppProvider(sent)
   const deliver = createOtpDelivery({ provider, bearerSecret, hmacSecret, now: () => now })
   function request({ nonce = randomBytes(18).toString('base64url'), phone = phoneE164, otp = '123456', ip = '192.0.2.10', at = now, signatureOverride } = {}) {
     const timestamp = String(at)
