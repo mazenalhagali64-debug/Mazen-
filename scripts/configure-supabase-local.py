@@ -31,7 +31,7 @@ jwt_expiry = 3600
 enable_signup = true
 
 [auth.sms]
-enable_signup = true
+enabled = true
 enable_confirmations = true
 max_frequency = "1s"
 otp_length = 6
@@ -50,7 +50,7 @@ def section_bounds(name):
 
 bounds = section_bounds("auth.sms")
 settings = {
-    "enable_signup": "true",
+    "enabled": "true",
     "enable_confirmations": "true",
     "max_frequency": '"1s"',
     "otp_length": "6",
