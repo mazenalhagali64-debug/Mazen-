@@ -72,7 +72,7 @@ jobs:
           java-version: "21"
       - name: Install dependencies
         working-directory: ${{ env.PROJECT_ROOT }}
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --lockfile-only --no-frozen-lockfile && pnpm install --frozen-lockfile
       - name: Build web app and sync Capacitor
         working-directory: ${{ env.PROJECT_ROOT }}
         shell: bash
