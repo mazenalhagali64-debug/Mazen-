@@ -1,5 +1,5 @@
 name: Mataemna Android OTA Test APKs
-# CI verification: rebuild customer, cashier, and driver APKs after backend integration changes
+# CI verification: build installable Android APKs for customer, cashier, driver, and admin.
 
 on:
   workflow_dispatch:
@@ -55,7 +55,8 @@ jobs:
           grep -q "requestPhoneOtp" "$root/apps/customer/src/auth.ts"
           grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
           grep -q "auth.users" "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
-          if [ "${{ matrix.app }}" = "admin" ]; then test -f "$root/apps/admin/package.json"; else test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"; fi
+          test -f "$root/apps/${{ matrix.app }}/package.json"
+          if [ "${{ matrix.app }}" != "admin" ]; then test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"; fi
           echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -80,13 +81,24 @@ jobs:
           VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
           VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJIUzI1NiIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
           VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
-          APP_URL: ${{ matrix.app == 'customer' && secrets.APP_URL_CUSTOMER || matrix.app == 'cashier' && secrets.APP_URL_CASHIER || secrets.APP_URL_DRIVER }}
+          APP_URL: ${{ matrix.app == 'customer' && secrets.APP_URL_CUSTOMER || matrix.app == 'cashier' && secrets.APP_URL_CASHIER || (matrix.app == 'driver' && secrets.APP_URL_DRIVER) || secrets.APP_URL_ADMIN }}
         run: |
           set -euo pipefail
           cd "apps/${{ matrix.app }}"
+          if [ "${{ matrix.app }}" = "admin" ]; then
+            pnpm add @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+            cat > capacitor.config.ts <<'EOF'
+          import type { CapacitorConfig } from '@capacitor/cli';
+          const config: CapacitorConfig = {
+            appId: 'com.mataemna.admin',
+            appName: 'Mataemna Admin',
+            webDir: 'dist',
+          };
+          export default config;
+          EOF
+          fi
           pnpm build
       - name: Sync Android project
-        if: matrix.app != 'admin'
         working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}
         shell: bash
         run: |
@@ -94,7 +106,6 @@ jobs:
           if [ ! -d android ]; then pnpm exec cap add android; fi
           pnpm exec cap sync android
       - name: Build debug APK
-        if: matrix.app != 'admin'
         working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
         shell: bash
         run: |
@@ -105,10 +116,8 @@ jobs:
           test -n "$apk"
           cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-debug.apk"
       - name: Verify and checksum APK
-        if: matrix.app != 'admin'
         run: sha256sum "mataemna-${{ matrix.app }}-debug.apk"
       - name: Upload test APK
-        if: matrix.app != 'admin'
         uses: actions/upload-artifact@v4
         with:
           name: mataemna-${{ matrix.app }}-debug-apk
