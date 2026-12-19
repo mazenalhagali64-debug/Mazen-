@@ -8,7 +8,7 @@ Gateway foundation and encrypted session storage are implemented in this branch.
 
 ## Responsibilities
 
-- Own the WhatsApp transport connection and reconnect lifecycle.
+- Own the WhatsApp transport connection and bounded reconnect lifecycle for transient disconnects.
 - Keep the WhatsApp session only in encrypted persistent storage mounted at runtime.
 - Never commit session files, QR payloads, access tokens, or phone numbers to Git.
 - Expose an authenticated internal API to the admin backend; never expose the WhatsApp transport directly to customer apps.
@@ -24,7 +24,7 @@ Gateway foundation and encrypted session storage are implemented in this branch.
 - `POST /v1/pairing/start`: authenticated; starts the WhatsApp connection and observes a 15-second cooldown.
 - `GET /v1/pairing/qr`: authenticated; returns a QR image only while its 60-second in-memory challenge is valid.
 
-There is deliberately **no OTP send endpoint yet**. The customer app currently has no verified OTP challenge flow, and adding a message-sending endpoint before server-side challenge creation, durable rate limits, and verification storage would permit abuse.
+Transient transport disconnects now trigger bounded exponential reconnect attempts (capped at 30 seconds); a logged-out session is not automatically re-paired. There is deliberately **no OTP send endpoint yet**. The customer app currently has no verified OTP challenge flow, and adding a message-sending endpoint before server-side challenge creation, durable rate limits, and verification storage would permit abuse.
 
 The runtime pins Baileys 7.2.4 and uses an application-managed encrypted auth store. Credentials and all Signal key categories are serialized with Baileys BufferJSON and encrypted as one AES-256-GCM authenticated file. The 32-byte key is supplied through SESSION_ENCRYPTION_KEY and must be stored only in the host secret manager, separately from the data volume. The session directory must still be a durable private volume: encryption does not prevent session loss if the host deletes ephemeral storage. A wrong key or tampered file causes startup to fail closed rather than overwrite the session.
 
