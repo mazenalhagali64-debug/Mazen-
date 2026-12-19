@@ -7,7 +7,7 @@ eval "$(supabase status -o env)"
 
 request_otp() {
   local phone="$1"
-  curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+  curl --silent --show-error --output "$RUNNER_TEMP/request-response.json" --write-out '%{http_code}' \
     "$API_URL/auth/v1/otp" \
     -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' \
     --data "{\"phone\":\"$phone\",\"create_user\":true}"
@@ -26,6 +26,7 @@ expect_code() {
   if [ "$actual" != "$expected" ]; then
     echo "FAIL: $label expected HTTP $expected, got $actual"
     cat "$RUNNER_TEMP/verify-response.json" 2>/dev/null || true
+    cat "$RUNNER_TEMP/request-response.json" 2>/dev/null || true
     exit 1
   fi
   echo "PASS: $label (HTTP $actual)"
