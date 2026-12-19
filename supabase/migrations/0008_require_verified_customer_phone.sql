@@ -16,7 +16,7 @@ BEGIN
   ) duplicates;
 
   IF duplicate_count > 0 THEN
-    RAISE EXCEPTION 'MATAEMNA_PHONE_DUPLICATES: found % duplicated phone value(s) in public.profiles; resolve duplicates before applying migration 0007', duplicate_count
+    RAISE EXCEPTION 'MATAEMNA_PHONE_DUPLICATES: found % duplicated phone value(s) in public.profiles; resolve duplicates before applying migration 0008', duplicate_count
       USING ERRCODE = '23505', HINT = 'Find duplicates with: SELECT btrim(phone), count(*) FROM public.profiles WHERE phone IS NOT NULL AND btrim(phone) <> '''' GROUP BY btrim(phone) HAVING count(*) > 1;';
   END IF;
 END $dupe$;
