@@ -109,8 +109,12 @@ export async function useEncryptedAuthState({ filePath, encryptionKey }) {
         await persist()
       },
       clear: async () => {
-        for (const type of Object.keys(keysData)) delete keysData[type]
-        await fs.rm(absolutePath, { force: true })
+        const operation = writeQueue.then(async () => {
+          for (const type of Object.keys(keysData)) delete keysData[type]
+          await fs.rm(absolutePath, { force: true })
+        })
+        writeQueue = operation.catch(() => {})
+        return operation
       }
     }
   }
