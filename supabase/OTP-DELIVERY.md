@@ -25,7 +25,7 @@ The Edge Function sends `POST /v1/messages/otp` with:
 
 The gateway rejects invalid signatures, stale timestamps, replayed nonces, malformed numbers/codes, and rate-limited requests. Current per-process limits are 3 OTP deliveries per phone per hour and 20 per source IP per hour. OTP values, QR payloads, and secrets are never written to application logs or returned in API responses.
 
-The nonce and rate-limit stores are currently in process memory. Therefore this gateway must run as a single active instance for these limits to be authoritative. Do not scale horizontally until a shared atomic nonce/rate-limit store and instance fencing are implemented and tested.
+The nonce and rate-limit stores are currently in process memory. Therefore this gateway must run as a single active instance for these limits to be authoritative. Do not scale horizontally until a shared atomic nonce/rate-limit store and instance fencing are implemented and tested. The gateway sees the Auth Hook's ingress address, which may be a shared Supabase egress IP rather than the customer's IP; Supabase Auth's own per-client-IP limit is the actual customer-IP control. The gateway's 20/hour ingress cap is deliberately conservative and must be aligned with the project's total Auth SMS quota before real use.
 
 ## WhatsApp transport caveat
 
