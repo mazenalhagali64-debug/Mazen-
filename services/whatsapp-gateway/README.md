@@ -4,7 +4,7 @@ This service is intentionally isolated from the admin app and Supabase Edge Func
 
 ## Current status
 
-Architecture scaffold only. No WhatsApp account has been linked, no QR has been generated, and no message has been sent. Do not mark the integration as connected until a real device link and end-to-end OTP test succeed.
+Gateway foundation and encrypted session storage are implemented in this branch. No WhatsApp account has been linked, no QR has been generated, and no message has been sent. Do not mark the integration as connected until a real device link and end-to-end OTP test succeed.
 
 ## Responsibilities
 
@@ -62,7 +62,7 @@ A sleeping service or ephemeral filesystem is a hard blocker because it can disc
 
 For the requested Linked Devices QR experiment, the candidate transport is `@whiskeysockets/baileys`. It is unofficial, is not affiliated with WhatsApp, and may stop working or cause account restrictions. This is an opt-in experiment for the single dedicated test number only; it is not approved for production or bulk messaging.
 
-The current Baileys documentation requires Node.js 20+ and explicitly warns that its `useMultiFileAuthState` helper is not recommended for production. Therefore this gateway must not use that helper for a deployed account. Implement a custom encrypted auth store (credentials and Signal keys together), with durable writes and a key held only in deployment secrets, before opening a real QR session.
+The current Baileys documentation requires Node.js 20+ and explicitly warns that its `useMultiFileAuthState` helper is not recommended for production. Therefore this gateway does not use that helper. The custom encrypted auth store is implemented in this branch; it uses durable atomic file replacement and a key held only in deployment secrets. A durable private volume is still required before opening a real QR session.
 
 References:
 - https://baileys.wiki/quickstart
