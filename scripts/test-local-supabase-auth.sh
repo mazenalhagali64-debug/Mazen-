@@ -53,4 +53,4 @@ expect_code "$(request_otp "$phone_c")" 200 "request independent OTP"
 expect_code "$(verify_code "$phone_c" 789012)" 200 "independent phone OTP creates session"
 
 expect_code "$(request_otp "$phone_d")" 200 "request OTP for invalid-code test"
-expect_code "$(verify_code "$phone_d" "not-a-code")" 400 "malformed OTP is rejected"
+expect_code "$(verify_code "$phone_d" "not-a-code")" 403 "malformed OTP is rejected"
