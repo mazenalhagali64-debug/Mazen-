@@ -6,6 +6,7 @@ import QRCode from 'qrcode'
 import makeWASocket, { DisconnectReason } from '@whiskeysockets/baileys'
 import { safeTokenMatch, isWithinDirectory } from './security.mjs'
 import { createOtpDelivery } from './otp-delivery.mjs'
+import { createSharedNonceStore } from './shared-nonce-store.mjs'
 import { useEncryptedAuthState } from './encrypted-auth-state.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
@@ -39,6 +40,7 @@ let reconnectAttempts = 0
 const otpDelivery = OTP_BEARER_SECRET && OTP_HMAC_SECRET ? createOtpDelivery({
   bearerSecret: OTP_BEARER_SECRET,
   hmacSecret: OTP_HMAC_SECRET,
+  nonceStore: createSharedNonceStore(),
   provider: {
     async sendVerificationMessage({ phoneE164, code }) {
       if (!socket || state !== 'connected') throw new Error('provider_not_connected')
@@ -49,6 +51,21 @@ const otpDelivery = OTP_BEARER_SECRET && OTP_HMAC_SECRET ? createOtpDelivery({
   }
 }) : null
 let shuttingDown = false
+const requestEvents = new Map()
+
+function allowRequest(ip, pathname) {
+  const now = Date.now()
+  const limit = pathname === '/health' ? 60 : (pathname.startsWith('/v1/pairing/') ? 20 : 120)
+  const key = ip + '|all'
+  const events = (requestEvents.get(key) || []).filter(at => at > now - 60_000)
+  if (events.length >= limit) { requestEvents.set(key, events); return false }
+  events.push(now)
+  requestEvents.set(key, events)
+  if (requestEvents.size > 10_000) {
+    for (const [k, values] of requestEvents) if (!values.length || values[values.length - 1] <= now - 60_000) requestEvents.delete(k)
+  }
+  return true
+}
 
 function cleanExpiredQr() {
   if (qrValue && Date.now() >= qrExpiresAt) {
@@ -132,6 +149,8 @@ function authorized(req) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://localhost')
+    const requestIp = req.socket.remoteAddress || 'unknown'
+    if (!allowRequest(requestIp, url.pathname)) return json(res, 429, { error: 'rate_limited' })
     if (req.method === 'GET' && url.pathname === '/health') {
       return json(res, 200, { ok: true, service: 'mataemna-whatsapp-gateway' })
     }
