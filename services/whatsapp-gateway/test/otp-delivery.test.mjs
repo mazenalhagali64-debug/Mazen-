@@ -13,7 +13,7 @@ function harness({ time = 1_800_000_000_000, limit = 3 } = {}) {
   const sent = []
   const provider = createFakeWhatsAppProvider(sent)
   const deliver = createOtpDelivery({ provider, bearerSecret, hmacSecret, now: () => now })
-  function request({ nonce = randomBytes(18).toString('base64url'), phone = phoneE164, otp = '123456', ip = '192.0.2.10', at = now, signatureOverride } = {}) {
+  function request({ nonce = randomBytes(18).toString('base64url'), phone = phoneE164, otp = '123456', ip = '192.0.2.10', at = now, signatureOverride, bearer = bearerSecret, omitSignature = false } = {}) {
     const timestamp = String(at)
     const rawBody = JSON.stringify({ phoneE164: phone, otp, requestId: 'ci-request-0001' })
     const signature = createHmac('sha256', hmacSecret)
@@ -22,10 +22,10 @@ function harness({ time = 1_800_000_000_000, limit = 3 } = {}) {
       method: 'POST',
       path: '/v1/messages/otp',
       headers: {
-        authorization: `Bearer ${bearerSecret}`,
+        authorization: `Bearer ${bearer}`,
         'x-mataemna-timestamp': timestamp,
         'x-mataemna-nonce': nonce,
-        'x-mataemna-signature': signatureOverride || signature
+        ...(omitSignature ? {} : { 'x-mataemna-signature': signatureOverride ?? signature })
       },
       rawBody,
       clientIp: ip
@@ -55,6 +55,25 @@ test('rejects a replayed nonce', async () => {
 test('rejects an invalid HMAC signature and stale timestamp', async () => {
   const h = harness()
   assert.equal((await h.request({ signatureOverride: '0'.repeat(64) })).status, 401)
+  assert.equal((await h.request({ at: 1_799_999_800_000 })).status, 401)
+  assert.equal(h.sent.length, 0)
+})
+
+
+test('rejects a missing signature header', async () => {
+  const h = harness()
+  assert.equal((await h.request({ omitSignature: true })).status, 401)
+  assert.equal(h.sent.length, 0)
+})
+
+test('rejects an incorrect Bearer secret', async () => {
+  const h = harness()
+  assert.equal((await h.request({ bearer: 'wrong-bearer-secret-0123456789-abcdefghijk' })).status, 401)
+  assert.equal(h.sent.length, 0)
+})
+
+test('rejects a stale timestamp before nonce consumption', async () => {
+  const h = harness()
   assert.equal((await h.request({ at: 1_799_999_800_000 })).status, 401)
   assert.equal(h.sent.length, 0)
 })
