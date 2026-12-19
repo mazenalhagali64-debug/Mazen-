@@ -62,8 +62,10 @@ export async function useEncryptedAuthState({ filePath, encryptionKey }) {
   let writeQueue = Promise.resolve()
 
   const persist = () => {
-    const snapshot = JSON.parse(JSON.stringify({ creds, keys: keysData }, BufferJSON.replacer), BufferJSON.reviver)
     const operation = writeQueue.then(async () => {
+      // Snapshot only when this queued write starts, so concurrent key/credential
+      // updates cannot persist an older in-memory state over a newer one.
+      const snapshot = JSON.parse(JSON.stringify({ creds, keys: keysData }, BufferJSON.replacer), BufferJSON.reviver)
       const tempPath = `${absolutePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
       try {
         await fs.writeFile(tempPath, encrypt(snapshot, key), { mode: 0o600, flag: 'wx' })
