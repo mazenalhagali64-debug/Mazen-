@@ -107,3 +107,42 @@ begin
   insert into order_events (order_id, to_status, actor) values (v_order, 'pending', v_uid);
   return v_order;
 end $$;
+
+
+-- Shared, atomic replay protection for WhatsApp gateway requests.
+CREATE SCHEMA IF NOT EXISTS private;
+CREATE TABLE IF NOT EXISTS private.gateway_nonces (
+  nonce text PRIMARY KEY,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT gateway_nonces_nonce_format CHECK (nonce ~ '^[A-Za-z0-9_-]{16,128}$')
+);
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE private.gateway_nonces FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.consume_gateway_nonce(p_nonce text, p_expires_at timestamptz)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  inserted_count integer;
+BEGIN
+  IF p_nonce IS NULL OR p_nonce !~ '^[A-Za-z0-9_-]{16,128}$'
+     OR p_expires_at IS NULL OR p_expires_at <= clock_timestamp()
+     OR p_expires_at > clock_timestamp() + interval '2 minutes' THEN
+    RAISE EXCEPTION 'INVALID_GATEWAY_NONCE';
+  END IF;
+
+  DELETE FROM private.gateway_nonces WHERE expires_at <= clock_timestamp();
+  INSERT INTO private.gateway_nonces(nonce, expires_at)
+  VALUES (p_nonce, p_expires_at)
+  ON CONFLICT (nonce) DO NOTHING;
+  GET DIAGNOSTICS inserted_count = ROW_COUNT;
+  RETURN inserted_count = 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.consume_gateway_nonce(text, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_gateway_nonce(text, timestamptz) TO service_role;
