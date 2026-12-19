@@ -24,7 +24,7 @@ async function hmacHex(secret: string, value: string): Promise<string> {
   return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("")
 }
 
-Deno.serve(async (req: Request) => {
+export async function handleSendSms(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405)
 
   const secret = Deno.env.get("SEND_SMS_HOOK_SECRET")
@@ -102,4 +102,6 @@ Deno.serve(async (req: Request) => {
   } catch {
     return json({ error: "whatsapp_gateway_unreachable" }, 502)
   }
-})
+}
+
+if (import.meta.main) Deno.serve(handleSendSms)
