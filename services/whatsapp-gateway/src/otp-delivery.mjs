@@ -38,9 +38,19 @@ export function createOtpDelivery({ provider, bearerSecret, hmacSecret, now = ()
     const expected = digest(hmacSecret, `${method}\n${path}\n${timestamp}\n${nonce}\n${rawBody}`)
     if (!equalHex(expected, signature)) return { status: 401, body: { error: 'invalid_signature' } }
 
-    for (const [key, expiresAt] of nonceStore) if (expiresAt <= now()) nonceStore.delete(key)
-    if (nonceStore.has(nonce)) return { status: 409, body: { error: 'replayed_request' } }
-    nonceStore.set(nonce, now() + WINDOW_MS)
+    let nonceAccepted = false
+    try {
+      if (typeof nonceStore?.consume === 'function') {
+        nonceAccepted = await nonceStore.consume(nonce, now() + WINDOW_MS)
+      } else {
+        for (const [key, expiresAt] of nonceStore) if (expiresAt <= now()) nonceStore.delete(key)
+        nonceAccepted = !nonceStore.has(nonce)
+        if (nonceAccepted) nonceStore.set(nonce, now() + WINDOW_MS)
+      }
+    } catch {
+      return { status: 503, body: { error: 'replay_protection_unavailable' } }
+    }
+    if (!nonceAccepted) return { status: 409, body: { error: 'replayed_request' } }
 
     let payload
     try { payload = JSON.parse(rawBody) } catch { return { status: 400, body: { error: 'invalid_json' } } }
