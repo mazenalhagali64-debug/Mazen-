@@ -1,75 +1,85 @@
-# Mataemna OTP delivery decision
+# Mataemna OTP delivery
 
-Status: Supabase Auth Send SMS hook is deployed to the connected project as `send-sms` (version 1). The official Meta WhatsApp Cloud API adapter is implemented and deployed, but deliberately disabled. No Meta Business sender, approved authentication template, webhook secret, or provider credentials are configured; no live OTP has been sent.
+Status: implementation in PR-B only. No production migration, Supabase deployment, gateway deployment, or real WhatsApp pairing is performed by CI.
 
-## Country-aware routing
+## Decision: keep Supabase Auth OTP
 
-- Syrian mobile numbers (+963): send OTP by SMS through a provider that confirms live transactional delivery to the destination operator. Do not route +963 through WhatsApp Business Platform; current platform country restrictions exclude Syria.
-- Other eligible countries: WhatsApp OTP may be preferred only after confirming the business account, sender, and recipient country are eligible. Use SMS fallback only where the SMS route is confirmed.
-- Never mark a phone number verified until Supabase Auth successfully verifies the OTP.
-- Do not claim a 98% cost reduction for Syrian numbers: the WhatsApp Business route is not available for +963, so Syrian OTP remains SMS-costed unless a different permitted channel is independently validated.
+Use the Supabase Auth Send SMS HTTP Hook as the delivery adapter. Supabase Auth remains responsible for generating, expiring, and verifying OTPs:
 
-## Supabase integration (implemented; activation blocked on provider setup)
+- Client keeps `signInWithOtp({ phone, options: { shouldCreateUser: true, captchaToken } })`.
+- Supabase Auth creates the OTP and includes it in the signed Send SMS Hook payload.
+- `supabase/functions/send-sms` verifies the Standard Webhooks signature, then forwards the OTP to the gateway.
+- Client keeps `verifyOtp({ phone, token, type: 'sms' })`.
 
-Use Supabase Auth phone OTP and its Send SMS Auth Hook. The Edge Function is deployed at:
+No client-generated code, custom OTP table, or custom verification endpoint is introduced. The Send SMS Hook is specifically intended to replace message delivery and supports alternate delivery channels; it does not replace Supabase Auth's OTP verification.
 
-`https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/send-sms`
+## Gateway request security
 
-It verifies the Standard Webhooks signature, validates E.164 and numeric OTP input, sends only an approved authentication template through Meta's official WhatsApp Cloud API, times out provider calls, and never logs OTPs or provider response bodies. It is fail-closed: `WA_OTP_ENABLED` must explicitly equal `true`.
+The Edge Function sends `POST /v1/messages/otp` with:
 
-Required Supabase Edge Function secrets (set only in Supabase secret management):
-- `SEND_SMS_HOOK_SECRET` — the exact Standard Webhooks secret generated when configuring the Auth Hook.
-- `WA_OTP_ENABLED=false` initially; change to `true` only after all Meta checks pass.
-- `META_WHATSAPP_ACCESS_TOKEN`
-- `META_WHATSAPP_PHONE_NUMBER_ID`
-- `META_WHATSAPP_AUTH_TEMPLATE` — an approved AUTHENTICATION template with a COPY_CODE OTP button.
-- Optional: `META_WHATSAPP_TEMPLATE_LANGUAGE` (default `en`), `META_GRAPH_API_VERSION` (default `v27.0`).
+- A dedicated Bearer secret.
+- HMAC-SHA256 over `method\npath\ntimestamp\nnonce\nraw-body`.
+- A Unix timestamp accepted only within 60 seconds.
+- A cryptographically random nonce consumed once.
+- A small JSON body containing E.164 phone, Supabase-generated OTP, and request ID.
 
-Configure Authentication > Hooks > Send SMS as an HTTP Hook pointing to the URL above. The hook must use its generated Standard Webhooks secret and the function's JWT verification remains disabled because signature verification is performed inside the function. Enable Supabase Phone provider, keep automatic SMS confirmation disabled, and use Supabase Auth's normal `signInWithOtp` / `verifyOtp` client flow. Never implement a client-generated OTP.
+The gateway rejects invalid signatures, stale timestamps, replayed nonces, malformed numbers/codes, and rate-limited requests. Current per-process limits are 3 OTP deliveries per phone per hour and 20 per source IP per hour. OTP values and secrets are never written to application logs or returned to clients. The short-lived QR image is returned only to the authenticated admin UI through `admin-api` for pairing; it is not written to logs.
 
-The connected Supabase project is active and the Edge Function is deployed, but this chat integration cannot set Supabase Edge Function secrets or complete Meta Business onboarding/template approval. Do not enable the hook or `WA_OTP_ENABLED` until those are configured.
+Replay protection uses the shared atomic `private.gateway_nonces` table through the `consume_gateway_nonce` RPC. Per-phone and ingress-IP delivery counters are still process-local, so keep one active gateway instance until shared atomic rate-limit storage and instance fencing are implemented and tested. The gateway sees the Auth Hook's ingress address, which may be a shared Supabase egress IP rather than the customer's IP; Supabase Auth's own per-client-IP limit is the actual customer-IP control. The gateway's 20/hour ingress cap is deliberately conservative and must be aligned with the project's total Auth SMS quota before real use.
 
-Official guide: https://supabase.com/docs/guides/auth/auth-hooks/send-sms-hook
+## WhatsApp transport caveat
 
-## Syria provider evaluation (18 Dec 2026)
+The gateway's current provider adapter uses the existing Baileys linked-device session. This is not the official WhatsApp Business Platform API. It is an unofficial integration and may be restricted by WhatsApp; do not connect a real personal number until the owner explicitly approves the risk. CI uses a fake provider only and never pairs a real number.
 
-### Candidate A — MsgPlus (Syriatel-focused pilot)
-Public provider material describes an OTP-only service connected to Syriatel BMS, with local-currency packages and sandbox testing. This is a vendor claim, not independently tested delivery. The material reviewed does not establish MTN support.
-- https://sms.msgplus.tech/en/about-msgplus
-- Before adoption: confirm legal business onboarding, sandbox access, API documentation, sender/template approval, price, refunds, and whether MTN is supported.
+The Meta WhatsApp Business Cloud API is a different transport and requires a registered business sender and approved authentication template. It is not used by this PR's gateway route.
 
-### Candidate B — Messaggio (both networks listed; expensive published rates)
-Its Syria page lists MTN at EUR 0.36667/SMS and Syriatel at EUR 0.47000/SMS, while noting that pricing is flexible and should be confirmed with its manager. Treat these as indicative published rates, not a binding quote.
-- https://messaggio.com/bulk-sms/syria/
+## Required secrets (manual setup; never place them in Git or chat)
 
-### Candidate C — Infobip (not suitable for self-serve Syria trial)
-Infobip's self-sign-up SMS trial explicitly excludes Syria. Its documentation says unsupported-country traffic requires contacting support; do not assume trial credits can be used for +963.
-- https://www.infobip.com/docs/sms/get-started
+Supabase Edge Function secrets:
+- `WHATSAPP_GATEWAY_URL`: HTTPS base URL used by the admin-only pairing proxy in `admin-api`.
+- `WHATSAPP_GATEWAY_TOKEN`: the gateway's `GATEWAY_ADMIN_TOKEN`, used only server-side by `admin-api` for status and QR pairing.
+- `SEND_SMS_HOOK_SECRET`: exact Standard Webhooks secret generated for the Auth Hook.
+- `WA_OTP_ENABLED=false` initially; enable only after manual review and a successful approved test.
+- `WA_GATEWAY_URL`: HTTPS base URL of the gateway.
+- `WA_GATEWAY_BEARER_SECRET`: random secret, at least 32 bytes.
+- `WA_GATEWAY_HMAC_SECRET`: a separate random secret, at least 32 bytes.
 
-### Not selected
-Do not select Vonage or Telnyx solely from generic country SMS documentation. Confirm their account-specific A2P OTP route, current coverage, sender registration, and carrier reach before any implementation.
+Gateway host secrets:
+- `GATEWAY_ADMIN_TOKEN`
+- `SESSION_ENCRYPTION_KEY`: 32 bytes encoded as 64 hex characters.
+- `GATEWAY_OTP_BEARER_SECRET`: same value as `WA_GATEWAY_BEARER_SECRET`.
+- `GATEWAY_OTP_HMAC_SECRET`: same value as `WA_GATEWAY_HMAC_SECRET`.
+- `SUPABASE_URL`: server-side Supabase project URL used only for the nonce RPC.
+- `SUPABASE_SERVICE_ROLE_KEY`: server-side service-role key used only by the gateway nonce store; never expose it to clients.
 
-## Required safeguards
+Do not add these values to GitHub Actions for the fake-provider CI. If a separate test Supabase project is later needed, ask the owner to create it and add only its test secrets to GitHub Actions Secrets. No test project is created by this PR.
 
-- Normalize and validate phone numbers to E.164 using the current national numbering plan; do not hard-code obsolete prefixes.
-- Rate-limit OTP requests per phone, IP/device, and account.
-- Enforce OTP expiry and attempt limits in Supabase Auth.
-- Add CAPTCHA/abuse protection before production.
-- Log provider outcome metadata only; never log OTP values or credentials.
-- Do not silently downgrade to an insecure client-generated or fixed code.
-- If no provider is configured or a send fails, return a clear retry/fallback error and do not create a verified session.
+## Manual Supabase Auth configuration checklist
 
-## Activation checklist
+1. Enable the Phone provider in Authentication > Sign In / Providers.
+2. Keep automatic phone confirmation disabled; otherwise Auth may skip OTP delivery and the hook will not run.
+3. Deploy the `send-sms` Edge Function with JWT verification disabled for this webhook endpoint (`verify_jwt=false`); its Standard Webhooks signature is the request authentication. Then configure Authentication > Hooks > Send SMS as an HTTP Hook pointing to that function.
+4. Use the Standard Webhooks secret generated for that hook as `SEND_SMS_HOOK_SECRET`.
+5. Configure CAPTCHA under Authentication > Bot and Abuse Protection. Choose Cloudflare Turnstile or hCaptcha, save the provider secret in Supabase, and ensure the client obtains a fresh challenge token and passes it as `captchaToken` to `signInWithOtp`.
+6. Confirm the configured Auth limits in Authentication > Rate Limits. Supabase's hosted Auth documentation currently lists 360 OTP sends per hour per project, a 60-second minimum interval before another OTP can be sent, and 360 verification requests per hour per IP (with bursts up to 30). These are configurable. The 3-per-phone/hour gateway limit is an additional stricter safeguard. The gateway sees the Auth Hook's ingress address, which may be shared egress; Supabase Auth's own verification IP limit is the customer-IP control. There is no separate per-code attempt counter configured by this PR; failed verification attempts are constrained by Auth's IP rate limit. See [Supabase Auth rate limits](https://supabase.com/docs/guides/deployment/going-into-prod#auth-rate-limits).
+7. Do not set `WA_OTP_ENABLED=true` until the gateway is deployed with both OTP secrets, its TLS endpoint is reachable, and the owner approves using the linked-device transport.
 
-1. Obtain a provider account and written confirmation of delivery to the intended Syrian operators.
-2. Store API credentials as Supabase Edge Function secrets; never put them in the Android app or GitHub.
-3. Deploy a server-side provider adapter and configure Supabase Auth > Hooks > Send SMS.
-4. Configure phone OTP in Supabase Auth and test real delivery on real SIM cards for each supported operator.
-5. Test wrong codes, expired codes, repeated requests, rate limits, provider outage, and account recovery.
-6. Only then enable phone verification in customer app production builds.
+The repository code calls `getCaptcha()`, but this PR's CI cannot prove that the hosted project's CAPTCHA provider, site key, secret key, or dashboard toggle is configured correctly. Those settings must be verified manually in the Supabase Dashboard.
 
-## Current blocker
+## Verified-phone checkout rule
 
-Meta Business Platform requires a registered sender, a permanent access token, a phone-number ID, and an approved AUTHENTICATION template. These are not the personal WhatsApp linked-device QR credentials. A personal WhatsApp QR session is unofficial, can be restricted, and is not an acceptable production OTP transport. The currently deployed adapter remains disabled until the Meta business setup and Supabase secrets are configured.
+Migration `0008_require_verified_customer_phone.sql` derives the order phone from `auth.users.phone` only when `phone_confirmed_at` is non-null. The legacy `p_phone` RPC parameter is retained for compatibility but ignored. A unique partial index on `profiles.phone` prevents duplicate profile numbers.
 
-The Edge Function deployment is not proof of message delivery. No fake OTP, fixed production code, or unverified account state will be used.
+This migration is included for local CI only. Never apply it to production from this PR. It may fail on an existing database if duplicate profile phone values already exist; inspect and resolve duplicates before any future production rollout.
+
+## CI test scope
+
+CI uses a new local Supabase database and a fake WhatsApp provider. The current checks cover:
+
+- Supabase Auth OTP request and successful verification using local fixed test numbers.
+- Phone binding (a fixed code configured for one number is rejected for another number).
+- Auth verification rate limiting.
+- pgTAP coverage for verified-phone checkout, role-based RLS, and restaurant-offer visibility and cashier/admin boundaries.
+- Gateway signature, timestamp, nonce replay, fake-provider delivery, and delivery rate-limit tests.
+
+Important limitation: Supabase's fixed `auth.sms.test_otp` codes are intentionally reusable and do not expire. Therefore this local CI path does not prove single-use OTP behavior, dynamic-code expiry, or concurrent single-use verification. Those semantics are handled by Supabase Auth for real generated OTPs, but require a dynamic test SMS hook/provider to verify end-to-end. CI uses no production credentials and never pairs a real WhatsApp number.

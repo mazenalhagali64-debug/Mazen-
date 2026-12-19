@@ -12,7 +12,19 @@ function required(name: string): string {
   return value
 }
 
-Deno.serve(async (req: Request) => {
+async function hmacHex(secret: string, value: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  )
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("")
+}
+
+export async function handleSendSms(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405)
 
   const secret = Deno.env.get("SEND_SMS_HOOK_SECRET")
@@ -32,8 +44,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "invalid_hook_signature" }, 401)
   }
 
-  // This integration stays disabled until an approved Meta sender, template,
-  // opt-in flow and secrets are configured by the project owner.
   if (Deno.env.get("WA_OTP_ENABLED") !== "true") {
     return json({ error: "whatsapp_otp_not_enabled" }, 503)
   }
@@ -44,60 +54,54 @@ Deno.serve(async (req: Request) => {
     return json({ error: "invalid_auth_event" }, 400)
   }
 
-  let token: string
-  let phoneNumberId: string
-  let templateName: string
-  let language: string
-  let version: string
+  let gatewayUrl: URL
+  let bearerSecret: string
+  let hmacSecret: string
   try {
-    token = required("META_WHATSAPP_ACCESS_TOKEN")
-    phoneNumberId = required("META_WHATSAPP_PHONE_NUMBER_ID")
-    templateName = required("META_WHATSAPP_AUTH_TEMPLATE")
-    language = Deno.env.get("META_WHATSAPP_TEMPLATE_LANGUAGE")?.trim() || "en"
-    version = Deno.env.get("META_GRAPH_API_VERSION")?.trim() || "v27.0"
-    if (!/^\d+$/.test(phoneNumberId) || !/^[a-z0-9_]{3,128}$/.test(templateName) ||
-        !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language) || !/^v\d+\.0$/.test(version)) {
-      throw new Error("invalid_configuration")
+    gatewayUrl = new URL(required("WA_GATEWAY_URL"))
+    bearerSecret = required("WA_GATEWAY_BEARER_SECRET")
+    hmacSecret = required("WA_GATEWAY_HMAC_SECRET")
+    if (gatewayUrl.protocol !== "https:" || gatewayUrl.username || gatewayUrl.password ||
+        gatewayUrl.search || gatewayUrl.hash || !gatewayUrl.hostname ||
+        new TextEncoder().encode(bearerSecret).length < 32 ||
+        new TextEncoder().encode(hmacSecret).length < 32) {
+      throw new Error("invalid_gateway_configuration")
     }
   } catch {
-    return json({ error: "whatsapp_provider_not_configured" }, 503)
+    return json({ error: "whatsapp_gateway_not_configured" }, 503)
   }
 
-  const endpoint = `https://graph.facebook.com/${version}/${phoneNumberId}/messages`
+  const path = "/v1/messages/otp"
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const nonce = crypto.randomUUID().replaceAll("-", "")
+  const rawBody = JSON.stringify({
+    phoneE164: phone,
+    otp,
+    requestId: crypto.randomUUID(),
+  })
+  const signature = await hmacHex(
+    hmacSecret,
+    `POST\n${path}\n${timestamp}\n${nonce}\n${rawBody}`,
+  )
+
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetch(new URL(path, gatewayUrl), {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${bearerSecret}`,
         "Content-Type": "application/json",
+        "X-Mataemna-Timestamp": timestamp,
+        "X-Mataemna-Nonce": nonce,
+        "X-Mataemna-Signature": signature,
       },
-      signal: AbortSignal.timeout(4_500),
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: phone.slice(1),
-        type: "template",
-        template: {
-          name: templateName,
-          language: { code: language },
-          components: [
-            { type: "body", parameters: [{ type: "text", text: otp }] },
-            {
-              type: "button",
-              sub_type: "url",
-              index: "0",
-              parameters: [{ type: "text", text: otp }],
-            },
-          ],
-        },
-      }),
+      body: rawBody,
+      signal: AbortSignal.timeout(3_500),
     })
-    if (!response.ok) {
-      // Never log provider payloads: they may contain phone numbers or message data.
-      return json({ error: "whatsapp_delivery_failed" }, 502)
-    }
+    if (!response.ok) return json({ error: "whatsapp_delivery_failed" }, 502)
     return json({})
   } catch {
-    return json({ error: "whatsapp_provider_unreachable" }, 502)
+    return json({ error: "whatsapp_gateway_unreachable" }, 502)
   }
-})
+}
+
+if (import.meta.main) Deno.serve(handleSendSms)

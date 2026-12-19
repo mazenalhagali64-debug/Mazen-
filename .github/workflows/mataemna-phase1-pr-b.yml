@@ -1,0 +1,88 @@
+name: Mataemna Phase 1 - PR-B OTP verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "services/whatsapp-gateway/**"
+      - "scripts/test-local-supabase-auth.sh"
+      - "scripts/configure-supabase-local.py"
+      - ".github/workflows/mataemna-phase1-pr-b.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  gateway-fake-provider:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.1"
+      - name: Generate lockfile and install with npm ci
+        working-directory: services/whatsapp-gateway
+        run: npm install --package-lock-only --ignore-scripts=false && npm ci
+      - name: Syntax checks and fake-provider security tests
+        working-directory: services/whatsapp-gateway
+        run: |
+          npm run check
+          npm test
+
+  edge-function-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Send SMS Hook
+        run: |
+          deno check supabase/functions/send-sms/index.ts
+          deno test --allow-env supabase/functions/send-sms/index.test.ts
+
+  local-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Initialize isolated local Supabase config
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase init --force
+          python3 scripts/configure-supabase-local.py
+      - name: Start fresh local Supabase stack (retry transient registry throttling)
+        shell: bash
+        run: |
+          set -euo pipefail
+          attempt=1
+          until timeout 90s supabase start --exclude studio,logflare,vector --yes; do
+            if [ "$attempt" -ge 4 ]; then
+              echo "Supabase local stack failed after $attempt attempts; collecting Docker diagnostics."
+              timeout 30s supabase start --debug || true
+              docker ps -a --no-trunc || true
+              for container_id in $(docker ps -aq); do
+                echo "===== docker logs $container_id ====="
+                docker logs --tail 120 "$container_id" 2>&1 || true
+              done
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Supabase image registry/start failed (attempt $attempt/4); retrying in ${delay}s."
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
+      - name: Apply migrations to new local database only
+        run: supabase db reset --local
+      - name: Run pgTAP verified-phone and role RLS tests
+        run: supabase test db
+      - name: Test Supabase Auth OTP delivery, phone binding and rate limit with fixed local OTPs
+        shell: bash
+        run: bash scripts/test-local-supabase-auth.sh
+      - name: Stop local Supabase stack
+        if: always()
+        run: if command -v supabase >/dev/null 2>&1; then supabase stop --no-backup; else echo 'Supabase CLI was not installed; nothing to stop.'; fi

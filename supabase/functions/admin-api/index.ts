@@ -68,16 +68,68 @@ Deno.serve(async (req) => {
       return data.user.id
     }
 
+    const restaurantPayload = () => ({
+      name: String(b.name ?? '').trim(),
+      category: String(b.category ?? 'مطاعم').trim() || 'مطاعم',
+      description: String(b.description ?? '').trim() || null,
+      phone: String(b.phone ?? '').trim() || null,
+      whatsapp: String(b.whatsapp ?? '').trim() || null,
+      website: String(b.website ?? '').trim() || null,
+      address: String(b.address ?? '').trim() || null,
+      city: String(b.city ?? '').trim() || null,
+      area: String(b.area ?? '').trim() || null,
+      latitude: b.latitude === '' || b.latitude == null ? null : Number(b.latitude),
+      longitude: b.longitude === '' || b.longitude == null ? null : Number(b.longitude),
+      logo_url: String(b.logo_url ?? '').trim() || null,
+      cover_url: String(b.cover_url ?? '').trim() || null,
+      prep_minutes: Number(b.prep_minutes ?? 20),
+      min_order: Number(b.min_order ?? 0),
+      delivery_fee: Number(b.delivery_fee ?? 0),
+      delivery_radius_km: Number(b.delivery_radius_km ?? 5),
+      delivery_enabled: b.delivery_enabled !== false,
+      pickup_enabled: b.pickup_enabled === true,
+      opening_hours: b.opening_hours && typeof b.opening_hours === 'object' ? b.opening_hours : {},
+      service_zones: Array.isArray(b.service_zones) ? b.service_zones.map((x: unknown) => String(x).trim()).filter(Boolean) : [],
+    })
+
+    const validateRestaurant = (p: Record<string, any>) => {
+      if (p.name.length < 2) return 'اكتب اسم المطعم بشكل صحيح.'
+      if (![p.prep_minutes, p.min_order, p.delivery_fee, p.delivery_radius_km].every(Number.isFinite)) return 'تحقق من أرقام التشغيل والتوصيل.'
+      if (p.prep_minutes < 1 || p.prep_minutes > 600 || p.min_order < 0 || p.delivery_fee < 0 || p.delivery_radius_km < 0 || p.delivery_radius_km > 100) return 'قيم التشغيل أو التوصيل خارج النطاق المسموح.'
+      if ((p.latitude === null) !== (p.longitude === null)) return 'أدخل إحداثيي الموقع معًا أو اتركهما فارغين.'
+      if (p.latitude !== null && (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude) || p.latitude < -90 || p.latitude > 90 || p.longitude < -180 || p.longitude > 180)) return 'إحداثيات الموقع غير صحيحة.'
+      return ''
+    }
+
     if (b.action === 'createRestaurant') {
       if (!isAdmin) return json({ error: 'للأدمن فقط.' }, 403)
-      const name = String(b.name ?? '').trim(); if (name.length < 2) return json({ error: 'اكتب اسم المطعم.' }, 400)
+      const details = restaurantPayload()
+      const invalid = validateRestaurant(details)
+      if (invalid) return json({ error: invalid }, 400)
       const slug = 'r-' + crypto.randomUUID().slice(0, 8)
-      const { data: r, error } = await db.from('restaurants').insert({ name, slug }).select('id').single()
-      if (error) return json({ error: 'تعذّر إنشاء المطعم.' }, 400)
+      const { data: r, error } = await db.from('restaurants').insert({ ...details, slug }).select('id').single()
+      if (error) return json({ error: 'تعذّر إنشاء المطعم: ' + error.message }, 400)
+      if (b.create_cashier !== true) return json({ ok: true, restaurant_id: r.id })
       try {
         const uid = await mkUser(b.email, b.password, { role: 'cashier', restaurant_id: r.id, full_name: b.cashier_name ?? null })
         return json({ ok: true, restaurant_id: r.id, cashier_id: uid })
-      } catch (e) { await db.from('restaurants').delete().eq('id', r.id); return json({ error: (e as Error).message }, 400) }
+      } catch (e) {
+        await db.from('restaurants').delete().eq('id', r.id)
+        return json({ error: (e as Error).message }, 400)
+      }
+    }
+
+    if (b.action === 'updateRestaurant') {
+      if (!isAdmin) return json({ error: 'للأدمن فقط.' }, 403)
+      const id = String(b.restaurant_id ?? '')
+      if (!id) return json({ error: 'معرّف المطعم غير موجود.' }, 400)
+      const details = restaurantPayload()
+      const invalid = validateRestaurant(details)
+      if (invalid) return json({ error: invalid }, 400)
+      const { data, error } = await db.from('restaurants').update(details).eq('id', id).select('id').maybeSingle()
+      if (error) return json({ error: 'تعذّر تحديث المطعم: ' + error.message }, 400)
+      if (!data) return json({ error: 'المطعم غير موجود.' }, 404)
+      return json({ ok: true, restaurant_id: id })
     }
 
     if (b.action === 'createStaff') {   // سائق: الأدمن لأي مطعم، والكاشير لمطعمه فقط

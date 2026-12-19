@@ -1,5 +1,30 @@
 -- Require a Supabase-confirmed phone for every customer order.
 -- The phone comes from auth.users, not from the untrusted checkout payload.
+-- Prevent two profiles from claiming the same normalized phone.
+-- Fail with an actionable diagnostic before attempting the unique index.
+DO $dupe$
+DECLARE
+  duplicate_count bigint;
+BEGIN
+  SELECT count(*) INTO duplicate_count
+  FROM (
+    SELECT normalize_phone(phone) AS normalized_phone
+    FROM public.profiles
+    WHERE phone IS NOT NULL AND btrim(phone) <> ''
+    GROUP BY normalize_phone(phone)
+    HAVING count(*) > 1
+  ) duplicates;
+
+  IF duplicate_count > 0 THEN
+    RAISE EXCEPTION 'MATAEMNA_PHONE_DUPLICATES: found % duplicated phone value(s) in public.profiles; resolve duplicates before applying migration 0008', duplicate_count
+      USING ERRCODE = '23505', HINT = 'Find duplicates with: SELECT btrim(phone), count(*) FROM public.profiles WHERE phone IS NOT NULL AND btrim(phone) <> '''' GROUP BY btrim(phone) HAVING count(*) > 1;';
+  END IF;
+END $dupe$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS profiles_phone_unique_verified_idx
+  ON public.profiles (normalize_phone(phone))
+  WHERE phone IS NOT NULL AND btrim(phone) <> '';
+
 create or replace function public.place_order(
   p_restaurant uuid, p_items jsonb, p_name text, p_phone text,
   p_address text, p_lat double precision, p_lng double precision,
@@ -23,9 +48,7 @@ begin
   if v_phone_confirmed_at is null or v_phone !~ '^09[0-9]{8}$' then
     raise exception 'PHONE_NOT_VERIFIED';
   end if;
-  if normalize_phone(p_phone) is distinct from v_phone then
-    raise exception 'PHONE_MISMATCH';
-  end if;
+  -- p_phone is retained for RPC compatibility only; it is untrusted and ignored.
   if exists (select 1 from app_settings where key = 'emergency_stop' and value = 'true') then
     raise exception 'PLATFORM_PAUSED'; end if;
   -- v_phone was normalized from the confirmed auth.users record above.
@@ -84,3 +107,42 @@ begin
   insert into order_events (order_id, to_status, actor) values (v_order, 'pending', v_uid);
   return v_order;
 end $$;
+
+
+-- Shared, atomic replay protection for WhatsApp gateway requests.
+CREATE SCHEMA IF NOT EXISTS private;
+CREATE TABLE IF NOT EXISTS private.gateway_nonces (
+  nonce text PRIMARY KEY,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT gateway_nonces_nonce_format CHECK (nonce ~ '^[A-Za-z0-9_-]{16,128}$')
+);
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE private.gateway_nonces FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.consume_gateway_nonce(p_nonce text, p_expires_at timestamptz)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  inserted_count integer;
+BEGIN
+  IF p_nonce IS NULL OR p_nonce !~ '^[A-Za-z0-9_-]{16,128}$'
+     OR p_expires_at IS NULL OR p_expires_at <= clock_timestamp()
+     OR p_expires_at > clock_timestamp() + interval '2 minutes' THEN
+    RAISE EXCEPTION 'INVALID_GATEWAY_NONCE';
+  END IF;
+
+  DELETE FROM private.gateway_nonces WHERE expires_at <= clock_timestamp();
+  INSERT INTO private.gateway_nonces(nonce, expires_at)
+  VALUES (p_nonce, p_expires_at)
+  ON CONFLICT (nonce) DO NOTHING;
+  GET DIAGNOSTICS inserted_count = ROW_COUNT;
+  RETURN inserted_count = 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.consume_gateway_nonce(text, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_gateway_nonce(text, timestamptz) TO service_role;

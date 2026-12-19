@@ -1,5 +1,5 @@
 name: Mataemna Android OTA Test APKs
-# CI verification: rebuild customer, cashier, and driver APKs after backend integration changes
+# CI verification: build installable Android APKs for customer, cashier, driver, and admin.
 
 on:
   workflow_dispatch:
@@ -8,7 +8,10 @@ on:
     paths:
       - "mataemna*.zip"
       - "patches/apply-customer-otp.py"
-      - "supabase/migrations/0007_require_verified_customer_phone.sql"
+      - "patches/dedupe-customer-otp-state.py"
+      - "patches/apply-restaurant-offers.py"
+      - "supabase/migrations/0009_restaurant_offers.sql"
+      - "supabase/migrations/0008_require_verified_customer_phone.sql"
       - ".github/workflows/mataemna-build-test.yml"
   push:
     branches: [main]
@@ -23,6 +26,11 @@ jobs:
   build:
     name: Build test APK - ${{ matrix.app }}
     runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,14 +57,34 @@ jobs:
             root="$(dirname "$(dirname "$(dirname "$found")")")"
           fi
           mkdir -p "$root/supabase/migrations"
-          cp supabase/migrations/0007_require_verified_customer_phone.sql "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          cp supabase/migrations/0008_require_verified_customer_phone.sql "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
+          cp supabase/migrations/0009_restaurant_offers.sql "$root/supabase/migrations/0009_restaurant_offers.sql"
           python3 patches/apply-customer-otp.py "$root"
+          python3 patches/dedupe-customer-otp-state.py "$root"
+          python3 patches/apply-restaurant-offers.py "$root"
           test -f "$root/pnpm-workspace.yaml"
           grep -q "requestPhoneOtp" "$root/apps/customer/src/auth.ts"
-          grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
-          grep -q "auth.users" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
-          if [ "${{ matrix.app }}" = "admin" ]; then test -f "$root/apps/admin/package.json"; else test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"; fi
+          grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
+          grep -q "auth.users" "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
+          test -f "$root/apps/${{ matrix.app }}/package.json"
+          if [ "${{ matrix.app }}" != "admin" ]; then test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"; fi
           echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Package sanitized source for feature audit
+        if: matrix.app == 'admin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT"
+          zip -qr "$GITHUB_WORKSPACE/mataemna-source-audit.zip" apps supabase package.json pnpm-workspace.yaml pnpm-lock.yaml \
+            -x '*/.env' '*/.env.*' '*/node_modules/*' '*/dist/*' '*/android/.gradle/*'
+      - name: Upload sanitized source for feature audit
+        if: matrix.app == 'admin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-source-audit
+          path: mataemna-source-audit.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -80,21 +108,73 @@ jobs:
           VITE_SUPABASE_URL: https://ohyhkbyiqlknvhdgetpd.supabase.co
           VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJIUzI1NiIsInJlZiI6Im9oeWhrYnlpcWxrbnZoZGdldHBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDg4MzgsImV4cCI6MjExMzE4NDgzOH0.8nOw7-O458SoAzw8k9xhY8mPlu0Pb0L9QKSSZIuj0J0
           VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
-          APP_URL: ${{ matrix.app == 'customer' && secrets.APP_URL_CUSTOMER || matrix.app == 'cashier' && secrets.APP_URL_CASHIER || secrets.APP_URL_DRIVER }}
+          APP_URL: ${{ matrix.app == 'customer' && secrets.APP_URL_CUSTOMER || matrix.app == 'cashier' && secrets.APP_URL_CASHIER || (matrix.app == 'driver' && secrets.APP_URL_DRIVER) || secrets.APP_URL_ADMIN }}
         run: |
           set -euo pipefail
           cd "apps/${{ matrix.app }}"
+          if [ "${{ matrix.app }}" = "admin" ]; then
+            pnpm add @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+            cat > capacitor.config.ts <<'EOF'
+          import type { CapacitorConfig } from '@capacitor/cli';
+          const config: CapacitorConfig = {
+            appId: 'com.mataemna.admin',
+            appName: 'Mataemna Admin',
+            webDir: 'dist',
+          };
+          export default config;
+          EOF
+          fi
           pnpm build
       - name: Sync Android project
-        if: matrix.app != 'admin'
         working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}
         shell: bash
         run: |
           set -euo pipefail
           if [ ! -d android ]; then pnpm exec cap add android; fi
           pnpm exec cap sync android
+      - name: Configure and build signed Release APK
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mataemna-release.jks"
+          export MATAEMNA_STORE_FILE="$RUNNER_TEMP/mataemna-release.jks"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          if "signingConfigs {" not in s:
+              s = s.replace("    buildTypes {", """    signingConfigs {
+              release {
+                  storeFile file(System.getenv('MATAEMNA_STORE_FILE'))
+                  storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                  keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                  keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+              }
+          }
+          buildTypes {""", 1)
+          s = s.replace("        release {", "        release {\n            signingConfig signingConfigs.release", 1)
+          p.write_text(s)
+          PY
+          chmod +x ./gradlew
+          ./gradlew --no-daemon clean assembleRelease
+          apk="$(find app/build/outputs/apk/release -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          sdkmanager --install "build-tools;35.0.0" >/dev/null
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$apksigner" verify --verbose --print-certs "$apk"
+          cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-release-signed.apk"
+      - name: Upload signed Release APK
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-${{ matrix.app }}-release-signed-apk
+          path: mataemna-${{ matrix.app }}-release-signed.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Build debug APK
-        if: matrix.app != 'admin'
         working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
         shell: bash
         run: |
@@ -105,10 +185,8 @@ jobs:
           test -n "$apk"
           cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-debug.apk"
       - name: Verify and checksum APK
-        if: matrix.app != 'admin'
         run: sha256sum "mataemna-${{ matrix.app }}-debug.apk"
       - name: Upload test APK
-        if: matrix.app != 'admin'
         uses: actions/upload-artifact@v4
         with:
           name: mataemna-${{ matrix.app }}-debug-apk
