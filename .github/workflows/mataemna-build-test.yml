@@ -60,6 +60,22 @@ jobs:
           test -f "$root/apps/${{ matrix.app }}/package.json"
           if [ "${{ matrix.app }}" != "admin" ]; then test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"; fi
           echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Package sanitized source for feature audit
+        if: matrix.app == 'admin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_ROOT"
+          zip -qr "$GITHUB_WORKSPACE/mataemna-source-audit.zip" apps supabase package.json pnpm-workspace.yaml pnpm-lock.yaml \
+            -x '*/.env' '*/.env.*' '*/node_modules/*' '*/dist/*' '*/android/.gradle/*'
+      - name: Upload sanitized source for feature audit
+        if: matrix.app == 'admin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-source-audit
+          path: mataemna-source-audit.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
