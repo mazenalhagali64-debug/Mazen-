@@ -31,6 +31,9 @@ let connectedAt = null
 let lastError = null
 let startPromise = null
 let lastPairingStart = 0
+let reconnectTimer = null
+let reconnectAttempts = 0
+let shuttingDown = false
 
 function cleanExpiredQr() {
   if (qrValue && Date.now() >= qrExpiresAt) {
@@ -61,6 +64,7 @@ async function startConnection() {
     if (update.connection === 'open') {
       state = 'connected'
       connectedAt = new Date().toISOString()
+      reconnectAttempts = 0
       qrValue = null
       qrExpiresAt = 0
     }
@@ -71,6 +75,26 @@ async function startConnection() {
       qrValue = null
       qrExpiresAt = 0
       state = code === DisconnectReason.loggedOut ? 'logged_out' : 'disconnected'
+      if (code !== DisconnectReason.loggedOut && !shuttingDown && !reconnectTimer) {
+        const delay = Math.min(30_000, 1_000 * (2 ** Math.min(reconnectAttempts, 5)))
+        reconnectAttempts += 1
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null
+          startConnection().catch(error => {
+            state = 'error'
+            lastError = 'reconnect_failed'
+            console.error('gateway_reconnect_failed', error instanceof Error ? error.message : 'unknown')
+            if (!shuttingDown && !reconnectTimer) {
+              reconnectTimer = setTimeout(() => {
+                reconnectTimer = null
+                startConnection().catch(() => { state = 'error'; lastError = 'reconnect_failed' })
+              }, 30_000)
+              reconnectTimer.unref?.()
+            }
+          })
+        }, delay)
+        reconnectTimer.unref?.()
+      }
     }
   })
 }
@@ -140,6 +164,9 @@ server.listen(PORT, HOST, () => {
 })
 
 async function shutdown() {
+  shuttingDown = true
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  reconnectTimer = null
   server.close()
   try { socket?.end(undefined) } catch {}
   try { await auth.close() } catch {}
