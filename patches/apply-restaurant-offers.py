@@ -302,11 +302,4 @@ for css_path, css in [
         css_path.write_text(source.rstrip()+"\n"+css,encoding="utf-8")
 
 
-# Admin CSS appended by feature patch
-admin_css_path = root / "apps/admin/src/styles.css"
-admin_css = "\n/* Admin restaurant editor */\n.admin-rest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n.admin-rest-grid input{margin:4px 0 10px}\n.admin-rest-check{display:flex;align-items:center;gap:8px;margin:8px 0}\n.admin-rest-check input{width:auto;margin:0}\n.admin-cashier-fields{margin:12px 0;padding:12px;background:#F7F2EA;border-radius:12px}\n.admin-cashier-fields summary{font-weight:700;cursor:pointer}\n@media(max-width:480px){.admin-rest-grid{grid-template-columns:1fr}}\n"
-admin_css_source = admin_css_path.read_text(encoding="utf-8")
-if "/* Admin restaurant editor */" not in admin_css_source:
-    admin_css_path.write_text(admin_css_source.rstrip() + "\n" + admin_css, encoding="utf-8")
-
 print("restaurant offers and admin editor patch applied")
