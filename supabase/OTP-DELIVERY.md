@@ -25,7 +25,7 @@ The Edge Function sends `POST /v1/messages/otp` with:
 
 The gateway rejects invalid signatures, stale timestamps, replayed nonces, malformed numbers/codes, and rate-limited requests. Current per-process limits are 3 OTP deliveries per phone per hour and 20 per source IP per hour. OTP values, QR payloads, and secrets are never written to application logs or returned in API responses.
 
-The nonce and rate-limit stores are currently in process memory. Therefore this gateway must run as a single active instance for these limits to be authoritative. Do not scale horizontally until a shared atomic nonce/rate-limit store and instance fencing are implemented and tested. The gateway sees the Auth Hook's ingress address, which may be a shared Supabase egress IP rather than the customer's IP; Supabase Auth's own per-client-IP limit is the actual customer-IP control. The gateway's 20/hour ingress cap is deliberately conservative and must be aligned with the project's total Auth SMS quota before real use.
+Replay protection uses the shared atomic `private.gateway_nonces` table through the `consume_gateway_nonce` RPC. Per-phone and ingress-IP delivery counters are still process-local, so keep one active gateway instance until shared atomic rate-limit storage and instance fencing are implemented and tested. The gateway sees the Auth Hook's ingress address, which may be a shared Supabase egress IP rather than the customer's IP; Supabase Auth's own per-client-IP limit is the actual customer-IP control. The gateway's 20/hour ingress cap is deliberately conservative and must be aligned with the project's total Auth SMS quota before real use.
 
 ## WhatsApp transport caveat
 
@@ -47,6 +47,8 @@ Gateway host secrets:
 - `SESSION_ENCRYPTION_KEY`: 32 bytes encoded as 64 hex characters.
 - `GATEWAY_OTP_BEARER_SECRET`: same value as `WA_GATEWAY_BEARER_SECRET`.
 - `GATEWAY_OTP_HMAC_SECRET`: same value as `WA_GATEWAY_HMAC_SECRET`.
+- `SUPABASE_URL`: server-side Supabase project URL used only for the nonce RPC.
+- `SUPABASE_SERVICE_ROLE_KEY`: server-side service-role key used only by the gateway nonce store; never expose it to clients.
 
 Do not add these values to GitHub Actions for the fake-provider CI. If a separate test Supabase project is later needed, ask the owner to create it and add only its test secrets to GitHub Actions Secrets. No test project is created by this PR.
 
@@ -64,7 +66,7 @@ The repository code calls `getCaptcha()`, but this PR's CI cannot prove that the
 
 ## Verified-phone checkout rule
 
-Migration `0007_require_verified_customer_phone.sql` derives the order phone from `auth.users.phone` only when `phone_confirmed_at` is non-null. The legacy `p_phone` RPC parameter is retained for compatibility but ignored. A unique partial index on `profiles.phone` prevents duplicate profile numbers.
+Migration `0008_require_verified_customer_phone.sql` derives the order phone from `auth.users.phone` only when `phone_confirmed_at` is non-null. The legacy `p_phone` RPC parameter is retained for compatibility but ignored. A unique partial index on `profiles.phone` prevents duplicate profile numbers.
 
 This migration is included for local CI only. Never apply it to production from this PR. It may fail on an existing database if duplicate profile phone values already exist; inspect and resolve duplicates before any future production rollout.
 
