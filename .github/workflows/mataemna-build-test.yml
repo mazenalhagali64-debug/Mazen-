@@ -8,7 +8,7 @@ on:
     paths:
       - "mataemna*.zip"
       - "patches/apply-customer-otp.py"
-      - "supabase/migrations/0007_require_verified_customer_phone.sql"
+      - "supabase/migrations/0008_require_verified_customer_phone.sql"
       - ".github/workflows/mataemna-build-test.yml"
   push:
     branches: [main]
@@ -49,12 +49,12 @@ jobs:
             root="$(dirname "$(dirname "$(dirname "$found")")")"
           fi
           mkdir -p "$root/supabase/migrations"
-          cp supabase/migrations/0007_require_verified_customer_phone.sql "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          cp supabase/migrations/0008_require_verified_customer_phone.sql "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
           python3 patches/apply-customer-otp.py "$root"
           test -f "$root/pnpm-workspace.yaml"
           grep -q "requestPhoneOtp" "$root/apps/customer/src/auth.ts"
-          grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
-          grep -q "auth.users" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
+          grep -q "auth.users" "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
           if [ "${{ matrix.app }}" = "admin" ]; then test -f "$root/apps/admin/package.json"; else test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"; fi
           echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
       - name: Setup Node
