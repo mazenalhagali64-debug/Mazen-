@@ -48,6 +48,22 @@ def section_bounds(name):
     end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[")), len(lines))
     return start, end
 
+bounds = section_bounds("auth.rate_limit")
+rate_settings = {"token_verifications": "5"}
+if bounds is None:
+    lines += ["", "[auth.rate_limit]"] + [f"{key} = {value}" for key, value in rate_settings.items()]
+else:
+    start, end = bounds
+    block = lines[start + 1:end]
+    for key, value in rate_settings.items():
+        prefix = f"{key} ="
+        match = next((i for i, line in enumerate(block) if line.strip().startswith(prefix)), None)
+        if match is None:
+            block.append(f"{key} = {value}")
+        else:
+            block[match] = f"{key} = {value}"
+    lines[start + 1:end] = block
+
 bounds = section_bounds("auth.sms")
 settings = {
     "enabled": "true",
