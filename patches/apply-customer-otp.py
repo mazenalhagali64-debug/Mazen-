@@ -49,14 +49,14 @@ s = s.replace(
     "import { ensureSession } from './auth'",
     "import { ensureSession, toSyrianE164, toSyrianLocal, requestPhoneOtp, confirmPhoneOtp } from './auth'"
 )
-s = s.replace(
-    "  const [phone, setPhone] = useState(ls.get('phone'))\n",
-    "  const [phone, setPhone] = useState(ls.get('phone'))\n"
-    "  const [otp, setOtp] = useState('')\n"
-    "  const [otpSent, setOtpSent] = useState(false)\n"
-    "  const [verifiedPhone, setVerifiedPhone] = useState('')\n"
-)
-s = s.replace(
+if "const [otp, setOtp]" not in s:
+    s = s.replace(
+        "  const [phone, setPhone] = useState(ls.get('phone'))\\n",
+        "  const [phone, setPhone] = useState(ls.get('phone'))\\n"
+        "  const [otp, setOtp] = useState('')\\n"
+        "  const [otpSent, setOtpSent] = useState(false)\\n"
+        "  const [verifiedPhone, setVerifiedPhone] = useState('')\\n"
+    )s = s.replace(
     "  useEffect(() => {\n"
     "    supabase.from('menu_items').select('*').in('id', Object.keys(cart)).then(({ data }) => setItems((data as MenuItem[]) || []))\n"
     "  }, [])\n",
@@ -121,6 +121,7 @@ app.write_text(s)
 
 shared = root / "packages/shared/src/index.ts"
 s = shared.read_text()
+s = s.replace("/// <reference types=\\\"vite/client\\\" />\\n", "")
 if "PHONE_NOT_VERIFIED" not in s:
     s = s.replace(
         "  BAD_PHONE: 'اكتب رقم موبايل صحيح مثل 0933123456.',",
