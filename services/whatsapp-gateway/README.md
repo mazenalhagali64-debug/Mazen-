@@ -26,7 +26,7 @@ Architecture scaffold only. No WhatsApp account has been linked, no QR has been 
 
 There is deliberately **no OTP send endpoint yet**. The customer app currently has no verified OTP challenge flow, and adding a message-sending endpoint before server-side challenge creation, durable rate limits, and verification storage would permit abuse.
 
-The runtime pins Baileys 7.2.4 and uses its SQLite auth-state adapter with Node's built-in `node:sqlite` (Node 22.13+). This avoids the demo-only multi-file auth helper, but SQLite itself is not encrypted by this application. The session directory therefore must be a provider-managed encrypted private persistent volume. The process refuses to start unless `SESSION_STORAGE_AT_REST=encrypted-volume` is explicitly configured; that setting is an operator attestation, not automatic encryption detection.
+The runtime pins Baileys 7.2.4 and uses an application-managed encrypted auth store. Credentials and all Signal key categories are serialized with Baileys BufferJSON and encrypted as one AES-256-GCM authenticated file. The 32-byte key is supplied through SESSION_ENCRYPTION_KEY and must be stored only in the host secret manager, separately from the data volume. The session directory must still be a durable private volume: encryption does not prevent session loss if the host deletes ephemeral storage. A wrong key or tampered file causes startup to fail closed rather than overwrite the session.
 
 ## API contract (planned)
 
@@ -70,11 +70,11 @@ References:
 
 ## Implementation gates
 
-1. Build and test the custom encrypted auth store.
-2. Add an authenticated QR/status API with strict admin authorization and short QR expiry.
+1. [Implemented in this branch] AES-256-GCM encrypted auth-state file with atomic replacement, BufferJSON serialization, and tests for restart recovery, ciphertext-at-rest, and wrong-key failure.
+2. Keep the authenticated QR/status API with strict admin authorization and short QR expiry.
 3. Add OTP delivery only after the customer flow creates a server-side challenge; hash OTPs, expire them, and enforce resend/attempt limits.
 4. Run automated unit tests and a real end-to-end test using the dedicated test number.
-5. Deploy only to a continuously running host with durable private storage. No free sleeping host is to be presented as reliable.
+5. Deploy only to a continuously running host with durable private storage and managed secrets. No free sleeping host is to be presented as reliable.
 6. Keep the official WhatsApp Business Platform as the recommended production option.
 
 
