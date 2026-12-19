@@ -7,6 +7,7 @@ root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 customer = root / "apps/customer/src/App.tsx"
 customer_auth = root / "apps/customer/src/auth.ts"
 cashier = root / "apps/cashier/src/App.tsx"
+admin = root / "apps/admin/src/App.tsx"
 customer_css = root / "apps/customer/src/styles.css"
 cashier_css = root / "apps/cashier/src/styles.css"
 
@@ -17,6 +18,16 @@ def replace_once(path: Path, old: str, new: str):
     if old not in source:
         raise SystemExit(f"patch anchor missing in {path}: {old[:90]!r}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+def replace_section(path: Path, start: str, end: str, new: str):
+    source = path.read_text(encoding="utf-8")
+    if new.strip() in source:
+        return
+    a = source.find(start)
+    b = source.find(end, a + len(start))
+    if a < 0 or b < 0:
+        raise SystemExit(f"section anchors missing in {path}: {start!r} / {end!r}")
+    path.write_text(source[:a] + new.rstrip() + "\\n\\n" + source[b:], encoding="utf-8")
 
 replace_once(customer_auth,
 """export async function ensureSession() {
@@ -106,6 +117,90 @@ replace_once(cashier,
     {tab === 'menu' && <MenuTab rid={r.id} />}
     {tab === 'offers' && <OffersTab rid={r.id} />}
     {tab === 'drivers' && <Drivers rid={r.id} />}""")
+
+replace_section(admin, "function Rests() {", "function Reports() {", """
+function Rests() {
+  const blank = {
+    name: '', category: 'مطاعم', description: '', phone: '', whatsapp: '', website: '',
+    address: '', city: '', area: '', latitude: '', longitude: '', logo_url: '', cover_url: '',
+    prep_minutes: '20', min_order: '0', delivery_fee: '0', delivery_radius_km: '5',
+    delivery_enabled: true, pickup_enabled: false, opening_hours: {}, service_zones: [],
+    cname: '', email: '', password: ''
+  }
+  const [list, setList] = useState<any[]>([]), [m, setM] = useState('')
+  const [f, setF] = useState<any>(blank), [editing, setEditing] = useState('')
+  const [g, setG] = useState({ rid: '', name: '', phone: '', email: '', password: '' })
+  const load = () => supabase.from('restaurants').select('*').order('created_at', { ascending: false }).then(({ data }) => setList(data || []))
+  useEffect(() => { load() }, [])
+  const run = async (fn: () => Promise<any>, done?: () => void) => { setM(''); try { await fn(); done?.(); load(); setM('تم ✓') } catch (e) { setM((e as Error).message) } }
+  const state = (r: any) => r.deleted_at ? 'مخفي' : r.is_active ? (r.is_open ? 'مفتوح' : 'مغلق') : 'معلّق'
+  const set = (key: string, value: any) => setF((old: any) => ({ ...old, [key]: value }))
+  const edit = (r: any) => {
+    setEditing(r.id)
+    setF({ ...blank, ...r, latitude: r.latitude ?? '', longitude: r.longitude ?? '',
+      prep_minutes: String(r.prep_minutes ?? 20), min_order: String(r.min_order ?? 0),
+      delivery_fee: String(r.delivery_fee ?? 0), delivery_radius_km: String(r.delivery_radius_km ?? 5),
+      cname: '', email: '', password: '' })
+    setM('')
+  }
+  const submit = () => {
+    if (f.name.trim().length < 2) return setM('اكتب اسم المطعم.')
+    if (!editing && (f.email.trim() || f.password) && (!f.email.trim() || f.password.length < 8))
+      return setM('لإنشاء حساب كاشير أدخل البريد وكلمة سر من 8 أحرف على الأقل.')
+    const payload = { ...f, create_cashier: !editing && Boolean(f.email.trim() && f.password.length >= 8) }
+    run(() => call(editing ? 'updateRestaurant' : 'createRestaurant', {
+      ...payload, ...(editing ? { restaurant_id: editing } : {})
+    }), () => { setF({ ...blank }); setEditing('') })
+  }
+  return (<div className="pad">{m && <div className="err">{m}</div>}
+    <div className="card"><div className="in">
+      <b>{editing ? 'تعديل بيانات المطعم' : 'إضافة مطعم جديد'}</b>
+      <label>اسم المطعم</label><input value={f.name} onChange={e => set('name', e.target.value)} />
+      <label>التصنيف</label><input value={f.category} onChange={e => set('category', e.target.value)} placeholder="مطاعم، حلويات، مشروبات..." />
+      <label>الوصف</label><textarea rows={2} value={f.description || ''} onChange={e => set('description', e.target.value)} />
+      <div className="admin-rest-grid">
+        <div><label>الهاتف</label><input value={f.phone || ''} onChange={e => set('phone', e.target.value)} /></div>
+        <div><label>واتساب</label><input value={f.whatsapp || ''} onChange={e => set('whatsapp', e.target.value)} /></div>
+        <div><label>الموقع الإلكتروني</label><input value={f.website || ''} onChange={e => set('website', e.target.value)} /></div>
+        <div><label>رابط الشعار</label><input value={f.logo_url || ''} onChange={e => set('logo_url', e.target.value)} /></div>
+        <div><label>رابط صورة الغلاف</label><input value={f.cover_url || ''} onChange={e => set('cover_url', e.target.value)} /></div>
+        <div><label>المدينة</label><input value={f.city || ''} onChange={e => set('city', e.target.value)} /></div>
+        <div><label>المنطقة</label><input value={f.area || ''} onChange={e => set('area', e.target.value)} /></div>
+        <div><label>العنوان</label><input value={f.address || ''} onChange={e => set('address', e.target.value)} /></div>
+        <div><label>خط العرض</label><input type="number" step="any" value={f.latitude} onChange={e => set('latitude', e.target.value)} /></div>
+        <div><label>خط الطول</label><input type="number" step="any" value={f.longitude} onChange={e => set('longitude', e.target.value)} /></div>
+        <div><label>مدة التحضير بالدقائق</label><input type="number" value={f.prep_minutes} onChange={e => set('prep_minutes', e.target.value)} /></div>
+        <div><label>الحد الأدنى للطلب</label><input type="number" step="0.01" value={f.min_order} onChange={e => set('min_order', e.target.value)} /></div>
+        <div><label>رسوم التوصيل</label><input type="number" step="0.01" value={f.delivery_fee} onChange={e => set('delivery_fee', e.target.value)} /></div>
+        <div><label>نطاق التوصيل كم</label><input type="number" step="0.1" value={f.delivery_radius_km} onChange={e => set('delivery_radius_km', e.target.value)} /></div>
+      </div>
+      <label className="admin-rest-check"><input type="checkbox" checked={f.delivery_enabled} onChange={e => set('delivery_enabled', e.target.checked)} /> التوصيل متاح</label>
+      <label className="admin-rest-check"><input type="checkbox" checked={f.pickup_enabled} onChange={e => set('pickup_enabled', e.target.checked)} /> الاستلام من المطعم متاح</label>
+      {!editing && <details className="admin-cashier-fields"><summary>إنشاء حساب كاشير (اختياري)</summary>
+        <input placeholder="اسم الكاشير" value={f.cname} onChange={e => set('cname', e.target.value)} />
+        <input placeholder="بريد الكاشير" type="email" value={f.email} onChange={e => set('email', e.target.value)} />
+        <input placeholder="كلمة السر (8 أحرف+)" type="password" value={f.password} onChange={e => set('password', e.target.value)} />
+      </details>}
+      <button className="cta" style={{ width: '100%', marginTop: 10 }} onClick={submit}>{editing ? 'حفظ تعديلات المطعم' : 'إضافة المطعم'}</button>
+      {editing && <button className="ghost" style={{ width: '100%', marginTop: 8 }} onClick={() => { setEditing(''); setF({ ...blank }); setM('') }}>إلغاء التعديل</button>}
+    </div></div>
+    <div className="card"><div className="in"><b>إضافة سائق لمطعم</b>
+      <select value={g.rid} onChange={e => setG({ ...g, rid: e.target.value })}><option value="">اختر المطعم</option>{list.filter(r => !r.deleted_at).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
+      <input placeholder="اسم السائق" value={g.name} onChange={e => setG({ ...g, name: e.target.value })} />
+      <input placeholder="هاتف السائق" value={g.phone} onChange={e => setG({ ...g, phone: e.target.value })} />
+      <input placeholder="بريد السائق" type="email" value={g.email} onChange={e => setG({ ...g, email: e.target.value })} />
+      <input placeholder="كلمة السر (8 أحرف+)" type="password" value={g.password} onChange={e => setG({ ...g, password: e.target.value })} />
+      <button onClick={() => run(() => call('createStaff', { restaurant_id: g.rid, full_name: g.name, phone: g.phone, email: g.email, password: g.password }), () => setG({ ...g, name: '', phone: '', email: '', password: '' }))}>أضف السائق</button></div></div>
+    <h3 style={{ margin: '8px 0' }}>كل المطاعم</h3>
+    {list.map(r => <div key={r.id} className="card"><div className="in"><div className="row"><b>{r.name}</b><span className="pill">{state(r)}</span></div>
+      <div className="muted">{r.category || 'مطاعم'} · {r.city || ''} {r.area || ''}</div>
+      <div className="acts"><button className="sm ghost" onClick={() => edit(r)}>تعديل البيانات</button>
+        {!r.deleted_at && (r.is_active ? <button className="sm danger" onClick={() => confirm('تعليق المطعم؟ بيختفي من القائمة ويقفل.') && run(() => rpc('admin_set_restaurant', { p_id: r.id, p_active: false }))}>تعليق</button>
+          : <button className="sm" onClick={() => run(() => rpc('admin_set_restaurant', { p_id: r.id, p_active: true }))}>تفعيل</button>)}
+        {!r.deleted_at ? <button className="sm ghost" onClick={() => confirm('إخفاء المطعم؟ (ما بينحذف نهائياً)') && run(() => rpc('admin_set_restaurant', { p_id: r.id, p_active: false, p_deleted: true }))}>إخفاء</button>
+          : <button className="sm" onClick={() => run(() => rpc('admin_set_restaurant', { p_id: r.id, p_active: true }))}>استرجاع</button>}</div></div></div>)}</div>)
+}
+""")
 
 offers_component = """
 function OffersTab({ rid }: { rid: string }) {
@@ -206,4 +301,12 @@ for css_path, css in [
     if marker not in source:
         css_path.write_text(source.rstrip()+"\n"+css,encoding="utf-8")
 
-print("restaurant offers patch applied")
+
+# Admin CSS appended by feature patch
+admin_css_path = root / "apps/admin/src/styles.css"
+admin_css = "\n/* Admin restaurant editor */\n.admin-rest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n.admin-rest-grid input{margin:4px 0 10px}\n.admin-rest-check{display:flex;align-items:center;gap:8px;margin:8px 0}\n.admin-rest-check input{width:auto;margin:0}\n.admin-cashier-fields{margin:12px 0;padding:12px;background:#F7F2EA;border-radius:12px}\n.admin-cashier-fields summary{font-weight:700;cursor:pointer}\n@media(max-width:480px){.admin-rest-grid{grid-template-columns:1fr}}\n"
+admin_css_source = admin_css_path.read_text(encoding="utf-8")
+if "/* Admin restaurant editor */" not in admin_css_source:
+    admin_css_path.write_text(admin_css_source.rstrip() + "\\n" + admin_css, encoding="utf-8")
+
+print("restaurant offers and admin editor patch applied")
