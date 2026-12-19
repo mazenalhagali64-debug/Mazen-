@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(12);
+select plan(16);
 
 select has_index('public', 'profiles', 'profiles_phone_unique_verified_idx',
   'profiles phone has a unique partial index');
@@ -74,6 +74,31 @@ select ok((select relrowsecurity from pg_class where oid = 'public.profiles'::re
   'RLS is enabled on profiles');
 select ok((select relrowsecurity from pg_class where oid = 'public.orders'::regclass),
   'RLS is enabled on orders');
+
+
+-- The RPC must derive the phone from the authenticated Supabase user record.
+select ok(
+  position('from auth.users' in lower(pg_get_functiondef('public.place_order(uuid,jsonb,text,text,text,double precision,double precision,text,text)'::regprocedure))) > 0,
+  'place_order reads the verified phone from auth.users'
+);
+
+-- A duplicate normalized profile phone must fail at the database unique index.
+update public.profiles set phone = '0933000001'
+where id = '20000000-0000-4000-8000-000000000001';
+select throws_ok(
+  $ update public.profiles set phone = '0933000001' where id = '20000000-0000-4000-8000-000000000002' $,
+  '23505',
+  'duplicate profile phone is rejected'
+);
+
+-- Anonymous users have no visibility and cannot call checkout.
+set local role anon;
+select is((select count(*) from public.orders), 0::bigint, 'anonymous sees no orders');
+select throws_ok(
+  $ select public.place_order(null, '[]'::jsonb, 'Anonymous', null, 'Test address', 33.54, 36.36, null, null) $,
+  'P0001', 'AUTH_REQUIRED', 'anonymous checkout is rejected'
+);
+reset role;
 
 select * from finish();
 rollback;
