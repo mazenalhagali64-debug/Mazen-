@@ -8,7 +8,9 @@ on:
     paths:
       - "mataemna*.zip"
       - "patches/apply-customer-otp.py"
-      - "patches/dedupe-customer-otp-state.py"\n      - "patches/apply-restaurant-offers.py"\n      - "supabase/migrations/0009_restaurant_offers.sql"
+      - "patches/dedupe-customer-otp-state.py"
+      - "patches/apply-restaurant-offers.py"
+      - "supabase/migrations/0009_restaurant_offers.sql"
       - "supabase/migrations/0008_require_verified_customer_phone.sql"
       - ".github/workflows/mataemna-build-test.yml"
   push:
@@ -51,8 +53,10 @@ jobs:
           fi
           mkdir -p "$root/supabase/migrations"
           cp supabase/migrations/0008_require_verified_customer_phone.sql "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
+          cp supabase/migrations/0009_restaurant_offers.sql "$root/supabase/migrations/0009_restaurant_offers.sql"
           python3 patches/apply-customer-otp.py "$root"
           python3 patches/dedupe-customer-otp-state.py "$root"
+          python3 patches/apply-restaurant-offers.py "$root"
           test -f "$root/pnpm-workspace.yaml"
           grep -q "requestPhoneOtp" "$root/apps/customer/src/auth.ts"
           grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0008_require_verified_customer_phone.sql"
