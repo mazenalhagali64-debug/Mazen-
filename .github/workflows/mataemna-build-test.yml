@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - "mataemna*.zip"
+      - "patches/apply-customer-otp.py"
+      - "supabase/migrations/0007_require_verified_customer_phone.sql"
       - ".github/workflows/mataemna-build-test.yml"
   push:
     branches: [main]
@@ -24,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [customer, cashier, driver]
+        app: [customer, cashier, driver, admin]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,8 +48,14 @@ jobs:
             test -n "$found"
             root="$(dirname "$(dirname "$(dirname "$found")")")"
           fi
+          mkdir -p "$root/supabase/migrations"
+          cp supabase/migrations/0007_require_verified_customer_phone.sql "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          python3 patches/apply-customer-otp.py "$root"
           test -f "$root/pnpm-workspace.yaml"
-          test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"
+          grep -q "requestPhoneOtp" "$root/apps/customer/src/auth.ts"
+          grep -q "PHONE_NOT_VERIFIED" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          grep -q "auth.users" "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
+          if [ "${{ matrix.app }}" = "admin" ]; then test -f "$root/apps/admin/package.json"; else test -f "$root/apps/${{ matrix.app }}/capacitor.config.ts"; fi
           echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -77,9 +85,16 @@ jobs:
           set -euo pipefail
           cd "apps/${{ matrix.app }}"
           pnpm build
+      - name: Sync Android project
+        if: matrix.app != 'admin'
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}
+        shell: bash
+        run: |
+          set -euo pipefail
           if [ ! -d android ]; then pnpm exec cap add android; fi
           pnpm exec cap sync android
       - name: Build debug APK
+        if: matrix.app != 'admin'
         working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
         shell: bash
         run: |
@@ -89,12 +104,22 @@ jobs:
           apk="$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
           test -n "$apk"
           cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-debug.apk"
-      - name: Verify and checksum
+      - name: Verify and checksum APK
+        if: matrix.app != 'admin'
         run: sha256sum "mataemna-${{ matrix.app }}-debug.apk"
       - name: Upload test APK
+        if: matrix.app != 'admin'
         uses: actions/upload-artifact@v4
         with:
           name: mataemna-${{ matrix.app }}-debug-apk
           path: mataemna-${{ matrix.app }}-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload admin web build for visual review
+        if: matrix.app == 'admin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-admin-web-preview
+          path: ${{ env.PROJECT_ROOT }}/apps/admin/dist/
           if-no-files-found: error
           retention-days: 14
