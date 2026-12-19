@@ -142,6 +142,7 @@ jobs:
           mkdir -p "$root/supabase/migrations"
           cp supabase/migrations/0007_require_verified_customer_phone.sql "$root/supabase/migrations/0007_require_verified_customer_phone.sql"
           python3 patches/apply-customer-otp.py "$root"
+          python3 patches/apply-app-ci-scripts.py "$root"
           echo "PROJECT_ROOT=$root" >> "$GITHUB_ENV"
       - name: Install dependencies with frozen lockfile
         working-directory: ${{ env.PROJECT_ROOT }}
