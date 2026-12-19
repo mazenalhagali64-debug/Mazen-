@@ -11,16 +11,16 @@ if "export function toSyrianE164" not in s:
 // Phone verification is performed by Supabase Auth; never trust a phone typed into checkout.
 export function toSyrianE164(input: string): string | null {
   const digits = input.replace(/\\D/g, '')
-  if (/^09[0-9]{8}$/.test(digits)) return \`+963\${digits.slice(1)}\`
-  if (/^9639[0-9]{8}$/.test(digits)) return \`+\${digits}\`
-  if (/^9[0-9]{8}$/.test(digits)) return \`+963\${digits}\`
+  if (/^09[0-9]{8}$/.test(digits)) return `+963${digits.slice(1)}`
+  if (/^9639[0-9]{8}$/.test(digits)) return `+${digits}`
+  if (/^9[0-9]{8}$/.test(digits)) return `+963${digits}`
   return null
 }
 
 export function toSyrianLocal(input: string): string {
   const digits = input.replace(/\\D/g, '')
-  if (/^9639[0-9]{8}$/.test(digits)) return \`0\${digits.slice(3)}\`
-  if (/^9[0-9]{8}$/.test(digits)) return \`0\${digits}\`
+  if (/^9639[0-9]{8}$/.test(digits)) return `0${digits.slice(3)}`
+  if (/^9[0-9]{8}$/.test(digits)) return `0${digits}`
   return digits
 }
 
