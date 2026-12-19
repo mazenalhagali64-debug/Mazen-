@@ -1,10 +1,12 @@
 name: Mataemna WhatsApp OTP source inspection
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
       - ".github/workflows/mataemna-otp-preflight.yml"
+      - "mataemna*.zip"
 
 permissions:
   contents: read
