@@ -1,6 +1,6 @@
 # Mataemna OTP delivery decision
 
-Status: architecture and provider evaluation only. No provider account is connected, no credentials are stored, and no live OTP delivery is enabled.
+Status: Supabase Auth Send SMS hook is deployed to the connected project as `send-sms` (version 1). The official Meta WhatsApp Cloud API adapter is implemented and deployed, but deliberately disabled. No Meta Business sender, approved authentication template, webhook secret, or provider credentials are configured; no live OTP has been sent.
 
 ## Country-aware routing
 
@@ -9,9 +9,25 @@ Status: architecture and provider evaluation only. No provider account is connec
 - Never mark a phone number verified until Supabase Auth successfully verifies the OTP.
 - Do not claim a 98% cost reduction for Syrian numbers: the WhatsApp Business route is not available for +963, so Syrian OTP remains SMS-costed unless a different permitted channel is independently validated.
 
-## Supabase integration
+## Supabase integration (implemented; activation blocked on provider setup)
 
-Use Supabase Auth phone OTP and its Send SMS Auth Hook as the server-side delivery integration point. Supabase documents this hook for regional SMS providers, alternate channels where supported, and fallback between providers. Keep provider adapters server-side in Supabase Edge Functions.
+Use Supabase Auth phone OTP and its Send SMS Auth Hook. The Edge Function is deployed at:
+
+`https://ohyhkbyiqlknvhdgetpd.supabase.co/functions/v1/send-sms`
+
+It verifies the Standard Webhooks signature, validates E.164 and numeric OTP input, sends only an approved authentication template through Meta's official WhatsApp Cloud API, times out provider calls, and never logs OTPs or provider response bodies. It is fail-closed: `WA_OTP_ENABLED` must explicitly equal `true`.
+
+Required Supabase Edge Function secrets (set only in Supabase secret management):
+- `SEND_SMS_HOOK_SECRET` — the exact Standard Webhooks secret generated when configuring the Auth Hook.
+- `WA_OTP_ENABLED=false` initially; change to `true` only after all Meta checks pass.
+- `META_WHATSAPP_ACCESS_TOKEN`
+- `META_WHATSAPP_PHONE_NUMBER_ID`
+- `META_WHATSAPP_AUTH_TEMPLATE` — an approved AUTHENTICATION template with a COPY_CODE OTP button.
+- Optional: `META_WHATSAPP_TEMPLATE_LANGUAGE` (default `en`), `META_GRAPH_API_VERSION` (default `v27.0`).
+
+Configure Authentication > Hooks > Send SMS as an HTTP Hook pointing to the URL above. The hook must use its generated Standard Webhooks secret and the function's JWT verification remains disabled because signature verification is performed inside the function. Enable Supabase Phone provider, keep automatic SMS confirmation disabled, and use Supabase Auth's normal `signInWithOtp` / `verifyOtp` client flow. Never implement a client-generated OTP.
+
+The connected Supabase project is active and the Edge Function is deployed, but this chat integration cannot set Supabase Edge Function secrets or complete Meta Business onboarding/template approval. Do not enable the hook or `WA_OTP_ENABLED` until those are configured.
 
 Official guide: https://supabase.com/docs/guides/auth/auth-hooks/send-sms-hook
 
@@ -54,4 +70,6 @@ Do not select Vonage or Telnyx solely from generic country SMS documentation. Co
 
 ## Current blocker
 
-A provider credential/account and confirmation of operator coverage are required before live delivery can be enabled. No fake OTP, fixed production code, or unverified account state will be used.
+Meta Business Platform requires a registered sender, a permanent access token, a phone-number ID, and an approved AUTHENTICATION template. These are not the personal WhatsApp linked-device QR credentials. A personal WhatsApp QR session is unofficial, can be restricted, and is not an acceptable production OTP transport. The currently deployed adapter remains disabled until the Meta business setup and Supabase secrets are configured.
+
+The Edge Function deployment is not proof of message delivery. No fake OTP, fixed production code, or unverified account state will be used.
