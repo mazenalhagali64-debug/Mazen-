@@ -79,11 +79,11 @@ else:
 
 bounds = section_bounds("auth.sms")
 settings = {
-    "enabled": "true",
+    "enable_signup": "true",
     "enable_confirmations": "true",
     "max_frequency": '"1s"',
     "otp_length": "6",
-    "otp_expiry": "5",
+    "otp_expiry": "300",
 }
 if bounds is None:
     lines += ["", "[auth.sms]"] + [f"{key} = {value}" for key, value in settings.items()]
