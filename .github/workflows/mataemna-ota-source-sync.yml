@@ -15,6 +15,8 @@ on:
       - "supabase/functions/ota-check/index.ts"
       - "supabase/functions/ota-stats/index.ts"
       - "supabase/migrations/0006_ota_private_bundle_bucket.sql"
+      - "supabase/migrations/0007_require_verified_customer_phone.sql"
+      - "mataemna-source-overlay.zip"
 
 permissions:
   contents: write
@@ -46,6 +48,7 @@ jobs:
           test -f mataemna-ota-source.zip
           mkdir -p "$RUNNER_TEMP/mataemna"
           unzip -q mataemna-ota-source.zip -d "$RUNNER_TEMP/mataemna"
+          if [ -f mataemna-source-overlay.zip ]; then unzip -oq mataemna-source-overlay.zip -d "$RUNNER_TEMP/mataemna"; fi
           test -f "$RUNNER_TEMP/mataemna/pnpm-workspace.yaml"
           echo "PROJECT_ROOT=$RUNNER_TEMP/mataemna" >> "$GITHUB_ENV"
 
@@ -57,6 +60,7 @@ jobs:
           cp supabase/functions/ota-check/index.ts "$PROJECT_ROOT/supabase/functions/ota-check/index.ts"
           cp supabase/functions/ota-stats/index.ts "$PROJECT_ROOT/supabase/functions/ota-stats/index.ts"
           cp supabase/migrations/0006_ota_private_bundle_bucket.sql "$PROJECT_ROOT/supabase/migrations/0006_ota_private_bundle_bucket.sql"
+          cp supabase/migrations/0007_require_verified_customer_phone.sql "$PROJECT_ROOT/supabase/migrations/0007_require_verified_customer_phone.sql"
           python3 - <<'PY'
           from pathlib import Path
           p = Path("apps/admin/src/Updates.tsx")
