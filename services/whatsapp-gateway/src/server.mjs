@@ -5,6 +5,7 @@ import fs from 'node:fs/promises'
 import QRCode from 'qrcode'
 import makeWASocket, { DisconnectReason } from '@whiskeysockets/baileys'
 import { safeTokenMatch, isWithinDirectory } from './security.mjs'
+import { createOtpDelivery } from './otp-delivery.mjs'
 import { useEncryptedAuthState } from './encrypted-auth-state.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
@@ -13,6 +14,8 @@ const ADMIN_TOKEN = process.env.GATEWAY_ADMIN_TOKEN || ''
 const SESSION_DIR = path.resolve(process.env.SESSION_DIR || '/var/lib/mataemna-whatsapp')
 const SESSION_FILE = path.resolve(process.env.SESSION_FILE_PATH || path.join(SESSION_DIR, 'auth-state.enc'))
 const SESSION_ENCRYPTION_KEY = process.env.SESSION_ENCRYPTION_KEY || ''
+const OTP_BEARER_SECRET = process.env.GATEWAY_OTP_BEARER_SECRET || ''
+const OTP_HMAC_SECRET = process.env.GATEWAY_OTP_HMAC_SECRET || ''
 
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('PORT is invalid')
 if (Buffer.byteLength(ADMIN_TOKEN) < 32) throw new Error('GATEWAY_ADMIN_TOKEN must be at least 32 bytes')
@@ -33,6 +36,18 @@ let startPromise = null
 let lastPairingStart = 0
 let reconnectTimer = null
 let reconnectAttempts = 0
+const otpDelivery = OTP_BEARER_SECRET && OTP_HMAC_SECRET ? createOtpDelivery({
+  bearerSecret: OTP_BEARER_SECRET,
+  hmacSecret: OTP_HMAC_SECRET,
+  provider: {
+    async sendVerificationMessage({ phoneE164, code }) {
+      if (!socket || state !== 'connected') throw new Error('provider_not_connected')
+      const jid = `${phoneE164.slice(1)}@s.whatsapp.net`
+      const sent = await socket.sendMessage(jid, { text: `رمز التحقق الخاص بك: ${code}\\nلا تشارك هذا الرمز مع أي شخص.` })
+      return { providerMessageId: sent?.key?.id || 'accepted' }
+    }
+  }
+}) : null
 let shuttingDown = false
 
 function cleanExpiredQr() {
@@ -119,6 +134,22 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost')
     if (req.method === 'GET' && url.pathname === '/health') {
       return json(res, 200, { ok: true, service: 'mataemna-whatsapp-gateway' })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/messages/otp') {
+      if (!otpDelivery) return json(res, 503, { error: 'otp_delivery_not_configured' })
+      let rawBody = ''
+      for await (const chunk of req) {
+        rawBody += chunk.toString('utf8')
+        if (Buffer.byteLength(rawBody) > 4096) return json(res, 413, { error: 'payload_too_large' })
+      }
+      const result = await otpDelivery({
+        method: req.method,
+        path: url.pathname,
+        headers: req.headers,
+        rawBody,
+        clientIp: req.socket.remoteAddress || 'unknown'
+      })
+      return json(res, result.status, result.body)
     }
     if (!authorized(req)) return json(res, 401, { error: 'unauthorized' })
 
