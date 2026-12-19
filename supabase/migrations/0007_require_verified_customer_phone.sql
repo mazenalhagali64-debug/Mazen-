@@ -1,5 +1,10 @@
 -- Require a Supabase-confirmed phone for every customer order.
 -- The phone comes from auth.users, not from the untrusted checkout payload.
+-- Prevent two profiles from claiming the same normalized phone.
+CREATE UNIQUE INDEX IF NOT EXISTS profiles_phone_unique_verified_idx
+  ON public.profiles (phone)
+  WHERE phone IS NOT NULL AND btrim(phone) <> '';
+
 create or replace function public.place_order(
   p_restaurant uuid, p_items jsonb, p_name text, p_phone text,
   p_address text, p_lat double precision, p_lng double precision,
@@ -23,9 +28,7 @@ begin
   if v_phone_confirmed_at is null or v_phone !~ '^09[0-9]{8}$' then
     raise exception 'PHONE_NOT_VERIFIED';
   end if;
-  if normalize_phone(p_phone) is distinct from v_phone then
-    raise exception 'PHONE_MISMATCH';
-  end if;
+  -- p_phone is retained for RPC compatibility only; it is untrusted and ignored.
   if exists (select 1 from app_settings where key = 'emergency_stop' and value = 'true') then
     raise exception 'PLATFORM_PAUSED'; end if;
   -- v_phone was normalized from the confirmed auth.users record above.
