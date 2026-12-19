@@ -86,7 +86,7 @@ select ok(
 update public.profiles set phone = '0933000001'
 where id = '20000000-0000-4000-8000-000000000001';
 select throws_ok(
-  $ update public.profiles set phone = '0933000001' where id = '20000000-0000-4000-8000-000000000002' $,
+  $$ update public.profiles set phone = '0933000001' where id = '20000000-0000-4000-8000-000000000002' $$,
   '23505',
   'duplicate profile phone is rejected'
 );
@@ -95,7 +95,7 @@ select throws_ok(
 set local role anon;
 select is((select count(*) from public.orders), 0::bigint, 'anonymous sees no orders');
 select throws_ok(
-  $ select public.place_order(null, '[]'::jsonb, 'Anonymous', null, 'Test address', 33.54, 36.36, null, null) $,
+  $$ select public.place_order(null, '[]'::jsonb, 'Anonymous', null, 'Test address', 33.54, 36.36, null, null) $$,
   'P0001', 'AUTH_REQUIRED', 'anonymous checkout is rejected'
 );
 reset role;
