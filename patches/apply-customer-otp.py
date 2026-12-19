@@ -122,7 +122,7 @@ app.write_text(s)
 
 shared = root / "packages/shared/src/index.ts"
 s = shared.read_text()
-s = s.replace('/// <reference types="vite/client" />\\n', '')
+s = s.replace('/// <reference types="vite/client" />\n', '')
 if "PHONE_NOT_VERIFIED" not in s:
     s = s.replace(
         "  BAD_PHONE: 'اكتب رقم موبايل صحيح مثل 0933123456.',",
