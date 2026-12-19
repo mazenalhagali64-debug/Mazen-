@@ -1,0 +1,93 @@
+name: Mataemna Phase 1 - PR-B OTP verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "services/whatsapp-gateway/**"
+      - "scripts/test-local-supabase-auth.sh"
+      - ".github/workflows/mataemna-phase1-pr-b.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  gateway-fake-provider:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.1"
+      - name: Generate lockfile and install with npm ci
+        working-directory: services/whatsapp-gateway
+        run: npm install --package-lock-only --ignore-scripts=false && npm ci
+      - name: Syntax checks and fake-provider security tests
+        working-directory: services/whatsapp-gateway
+        run: |
+          npm run check
+          npm test
+
+  local-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Initialize isolated local Supabase config
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase init --force
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("supabase/config.toml")
+          lines = p.read_text().splitlines()
+          section = ""
+          output = []
+          found_sms = False
+          found_frequency = False
+          found_signup = False
+          for line in lines:
+              stripped = line.strip()
+              if stripped.startswith("[") and stripped.endswith("]"):
+                  section = stripped[1:-1]
+                  if section == "auth.sms":
+                      found_sms = True
+              if section == "auth.sms" and stripped.startswith("max_frequency"):
+                  line = 'max_frequency = "1s"'
+                  found_frequency = True
+              if section == "auth.sms" and stripped.startswith("enable_signup"):
+                  line = "enable_signup = true"
+                  found_signup = True
+              output.append(line)
+          if not found_sms:
+              output += ["", "[auth.sms]", 'enable_signup = true', 'enable_confirmations = true', 'max_frequency = "1s"', "otp_length = 6", "otp_expiry = 300"]
+          elif not found_frequency:
+              output += ['[auth.sms]', 'max_frequency = "1s"']
+          if not found_signup:
+              output += ['[auth.sms]', 'enable_signup = true']
+          output += [
+              "",
+              "[auth.sms.test_otp]",
+              '"+15555550123" = "123456"',
+              '"+15555550124" = "654321"',
+              '"+15555550125" = "789012"',
+              '"+15555550126" = "345678"',
+          ]
+          p.write_text("\n".join(output) + "\n")
+          PY
+      - name: Start fresh local Supabase stack
+        run: supabase start --exclude studio,logflare,vector --yes
+      - name: Apply migrations to new local database only
+        run: supabase db reset --local
+      - name: Run pgTAP verified-phone and role RLS tests
+        run: supabase test db
+      - name: Test Supabase Auth OTP validity, reuse, phone binding, concurrency and rate limit
+        shell: bash
+        run: bash scripts/test-local-supabase-auth.sh
+      - name: Stop local Supabase stack
+        if: always()
+        run: supabase stop --no-backup
