@@ -69,3 +69,21 @@ test('serializes concurrent credential and key updates without losing either', a
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('clearing auth keys waits for queued writes and removes the persisted session', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'mataemna-auth-'))
+  const filePath = path.join(directory, 'auth.enc')
+  const encryptionKey = randomBytes(32).toString('hex')
+  try {
+    const auth = await useEncryptedAuthState({ filePath, encryptionKey })
+    auth.state.creds.registered = true
+    const pendingSave = auth.saveCreds()
+    const pendingKeys = auth.state.keys.set({ session: { 'peer.clear': Buffer.from('remove-me') } })
+    await Promise.all([pendingSave, pendingKeys])
+    await auth.state.keys.clear()
+    await assert.rejects(() => readFile(filePath), { code: 'ENOENT' })
+    await auth.close()
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
