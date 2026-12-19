@@ -23,7 +23,7 @@ The Edge Function sends `POST /v1/messages/otp` with:
 - A cryptographically random nonce consumed once.
 - A small JSON body containing E.164 phone, Supabase-generated OTP, and request ID.
 
-The gateway rejects invalid signatures, stale timestamps, replayed nonces, malformed numbers/codes, and rate-limited requests. Current per-process limits are 3 OTP deliveries per phone per hour and 20 per source IP per hour. OTP values, QR payloads, and secrets are never written to application logs or returned in API responses.
+The gateway rejects invalid signatures, stale timestamps, replayed nonces, malformed numbers/codes, and rate-limited requests. Current per-process limits are 3 OTP deliveries per phone per hour and 100 per source IP per hour. OTP values, QR payloads, and secrets are never written to application logs or returned in API responses.
 
 The nonce and rate-limit stores are currently in process memory. Therefore this gateway must run as a single active instance for these limits to be authoritative. Do not scale horizontally until a shared atomic nonce/rate-limit store and instance fencing are implemented and tested.
 
