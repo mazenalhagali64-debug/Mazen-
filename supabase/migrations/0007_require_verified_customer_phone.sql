@@ -8,10 +8,10 @@ DECLARE
 BEGIN
   SELECT count(*) INTO duplicate_count
   FROM (
-    SELECT btrim(phone) AS normalized_phone
+    SELECT normalize_phone(phone) AS normalized_phone
     FROM public.profiles
     WHERE phone IS NOT NULL AND btrim(phone) <> ''
-    GROUP BY btrim(phone)
+    GROUP BY normalize_phone(phone)
     HAVING count(*) > 1
   ) duplicates;
 
@@ -22,7 +22,7 @@ BEGIN
 END $dupe$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_phone_unique_verified_idx
-  ON public.profiles (phone)
+  ON public.profiles (normalize_phone(phone))
   WHERE phone IS NOT NULL AND btrim(phone) <> '';
 
 create or replace function public.place_order(
