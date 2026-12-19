@@ -53,8 +53,21 @@ jobs:
           set -euo pipefail
           supabase init --force
           python3 scripts/configure-supabase-local.py
-      - name: Start fresh local Supabase stack
-        run: supabase start --exclude studio,logflare,vector --yes
+      - name: Start fresh local Supabase stack (retry transient registry throttling)
+        shell: bash
+        run: |
+          set -euo pipefail
+          attempt=1
+          until supabase start --exclude studio,logflare,vector --yes; do
+            if [ "$attempt" -ge 4 ]; then
+              echo "Supabase local stack failed after $attempt attempts; inspect Docker registry availability."
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Supabase image registry/start failed (attempt $attempt/4); retrying in ${delay}s."
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
       - name: Apply migrations to new local database only
         run: supabase db reset --local
       - name: Run pgTAP verified-phone and role RLS tests
