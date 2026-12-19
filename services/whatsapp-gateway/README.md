@@ -6,7 +6,7 @@ This service is intentionally isolated from the admin app and Supabase Edge Func
 
 Gateway foundation and encrypted session storage are implemented in the repository. No WhatsApp account has been linked, no QR has been generated, and no message has been sent. Do not mark the integration as connected until a real device link and end-to-end OTP test succeed.
 
-The Supabase `admin-api` Edge Function is deployed (active version 3) and includes admin-only proxy actions for gateway status, pairing start, and QR retrieval. The separate `send-sms` Auth Hook adapter is deployed (active version 1) but remains fail-closed and inactive until its Auth Hook, webhook secret, Meta Business sender, approved authentication template, and provider credentials are configured.
+The Supabase `admin-api` Edge Function is deployed (active version 3) and includes admin-only proxy actions for gateway status, pairing start, and QR retrieval. The `send-sms` Auth Hook adapter is present in PR-B; production deployment and Auth Hook configuration must be verified separately.
 
 The candidate Enzonic free server is not deployable in its current state: it returned HTTP 502 because the expected `src/server.mjs` application files were absent. Its free plan has not been shown to provide the durable private volume and at-rest encryption required for WhatsApp session storage. The Git repository setting was verified empty afterward; no repository-wide clone or reinstall was performed. Do not connect a WhatsApp account to this host.
 
@@ -28,7 +28,7 @@ The candidate Enzonic free server is not deployable in its current state: it ret
 - `POST /v1/pairing/start`: authenticated; starts the WhatsApp connection and observes a 15-second cooldown.
 - `GET /v1/pairing/qr`: authenticated; returns a QR image only while its 60-second in-memory challenge is valid.
 
-Transient transport disconnects now trigger bounded exponential reconnect attempts (capped at 30 seconds); a logged-out session is not automatically re-paired. There is deliberately **no OTP send endpoint** in this experimental QR gateway. The customer app must use a server-side verified OTP flow; adding a message-sending endpoint before server-side challenge creation, durable rate limits, and verification storage would permit abuse.
+Transient transport disconnects now trigger bounded exponential reconnect attempts (capped at 30 seconds); a logged-out session is not automatically re-paired. The authenticated service-to-service `POST /v1/messages/otp` endpoint is implemented for Supabase Auth-generated OTP delivery. It requires a dedicated Bearer secret, HMAC signature, timestamp, one-time nonce backed by the shared Supabase nonce RPC, and delivery limits. The customer app must never call this endpoint directly. Supabase Auth remains responsible for creating, expiring, and verifying OTPs.
 
 The runtime pins Baileys 7.2.4 and uses an application-managed encrypted auth store. Credentials and all Signal key categories are serialized with Baileys BufferJSON and encrypted as one AES-256-GCM authenticated file. The 32-byte key is supplied through SESSION_ENCRYPTION_KEY and must be stored only in the host secret manager, separately from the data volume. The session directory must still be a durable private volume: encryption does not prevent session loss if the host deletes ephemeral storage. A wrong key or tampered file causes startup to fail closed rather than overwrite the session.
 
@@ -76,7 +76,7 @@ References:
 
 1. [Implemented] AES-256-GCM encrypted auth-state file with atomic replacement, BufferJSON serialization, and tests for restart recovery, ciphertext-at-rest, and wrong-key failure.
 2. [Implemented] Authenticated QR/status API with strict admin authorization and short QR expiry.
-3. [Not implemented] QR transport OTP delivery. Do not add it until the customer flow creates a server-side challenge; hash OTPs, expire them, and enforce resend/attempt limits.
+3. [Implemented in PR-B, CI fake-provider only] Supabase Auth Send SMS Hook adapter forwards Auth-generated OTPs to `/v1/messages/otp`; no real WhatsApp delivery has been verified.
 4. [Pending] Run a real end-to-end test using a dedicated test number only after secure hosting is configured.
 5. [Blocked] Deploy only to a continuously running host with durable private storage and managed secrets. No free sleeping host is to be presented as reliable.
 6. [Recommended production path] Use the official WhatsApp Business Platform authentication-template flow rather than a personal Linked Devices session.
@@ -104,4 +104,4 @@ The proxy requires these Supabase Edge Function secrets (never put them in Git):
 - `WHATSAPP_GATEWAY_URL`: HTTPS base URL of the deployed gateway.
 - `WHATSAPP_GATEWAY_TOKEN`: same random secret configured as `GATEWAY_ADMIN_TOKEN` on the gateway.
 
-Those gateway secrets and URL are not configured, because there is no approved secure gateway host yet. Therefore the admin QR controls cannot connect. Do not scan a QR until the gateway is deployed with encrypted persistent storage and the Edge Function secrets are set.
+Gateway URL and secrets are not configured in a verified durable host yet. Therefore the admin QR controls cannot connect. Do not scan a QR until the gateway is deployed with encrypted persistent storage and the Edge Function secrets are set.
