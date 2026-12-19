@@ -127,6 +127,53 @@ jobs:
           set -euo pipefail
           if [ ! -d android ]; then pnpm exec cap add android; fi
           pnpm exec cap sync android
+      - name: Configure and build signed Release APK
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mataemna-release.jks"
+          export MATAEMNA_STORE_FILE="$RUNNER_TEMP/mataemna-release.jks"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          if "signingConfigs {" not in s:
+              s = s.replace("    buildTypes {", """    signingConfigs {
+              release {
+                  storeFile file(System.getenv('MATAEMNA_STORE_FILE'))
+                  storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                  keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                  keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+              }
+          }
+          buildTypes {""", 1)
+          s = s.replace("        release {", "        release {\n            signingConfig signingConfigs.release", 1)
+          p.write_text(s)
+          PY
+          chmod +x ./gradlew
+          ./gradlew --no-daemon clean assembleRelease
+          apk="$(find app/build/outputs/apk/release -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          sdkmanager --install "build-tools;35.0.0" >/dev/null
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$apksigner" verify --verbose --print-certs "$apk"
+          cp "$apk" "$GITHUB_WORKSPACE/mataemna-${{ matrix.app }}-release-signed.apk"
+      - name: Upload signed Release APK
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mataemna-${{ matrix.app }}-release-signed-apk
+          path: mataemna-${{ matrix.app }}-release-signed.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_ROOT }}/apps/${{ matrix.app }}/android
         shell: bash
