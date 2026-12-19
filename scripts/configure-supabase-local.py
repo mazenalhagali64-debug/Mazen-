@@ -31,7 +31,7 @@ jwt_expiry = 3600
 enable_signup = true
 
 [auth.sms]
-enabled = true
+enable_signup = true
 enable_confirmations = true
 max_frequency = "1s"
 otp_length = 6
@@ -50,7 +50,7 @@ def section_bounds(name):
 
 bounds = section_bounds("auth.sms")
 settings = {
-    "enabled": "true",
+    "enable_signup": "true",
     "enable_confirmations": "true",
     "max_frequency": '"1s"',
     "otp_length": "6",
@@ -70,13 +70,33 @@ else:
             block[match] = f"{key} = {value}"
     lines[start + 1:end] = block
 
+bounds = section_bounds("auth.sms.twilio")
+twilio_settings = {
+    "enabled": "true",
+    "account_sid": '"placeholder"',
+    "message_service_sid": '"placeholder"',
+    "auth_token": '"placeholder"',
+}
+if bounds is None:
+    lines += ["", "[auth.sms.twilio]"] + [f"{key} = {value}" for key, value in twilio_settings.items()]
+else:
+    start, end = bounds
+    block = lines[start + 1:end]
+    for key, value in twilio_settings.items():
+        prefix = f"{key} ="
+        match = next((i for i, line in enumerate(block) if line.strip().startswith(prefix)), None)
+        if match is None:
+            block.append(f"{key} = {value}")
+        else:
+            block[match] = f"{key} = {value}"
+    lines[start + 1:end] = block
 bounds = section_bounds("auth.sms.test_otp")
 test_values = [
-    '"+15555550123" = "123456"',
-    '"+15555550124" = "654321"',
-    '"+15555550125" = "789012"',
-    '"+15555550126" = "345678"',
-    '"+15555550127" = "567890"',
+    '"15555550123" = "123456"',
+    '"15555550124" = "654321"',
+    '"15555550125" = "789012"',
+    '"15555550126" = "345678"',
+    '"15555550127" = "567890"',
 ]
 if bounds is None:
     lines += ["", "[auth.sms.test_otp]"] + test_values
