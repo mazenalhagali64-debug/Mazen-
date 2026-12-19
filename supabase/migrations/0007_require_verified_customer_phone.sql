@@ -1,6 +1,26 @@
 -- Require a Supabase-confirmed phone for every customer order.
 -- The phone comes from auth.users, not from the untrusted checkout payload.
 -- Prevent two profiles from claiming the same normalized phone.
+-- Fail with an actionable diagnostic before attempting the unique index.
+DO $
+DECLARE
+  duplicate_count bigint;
+BEGIN
+  SELECT count(*) INTO duplicate_count
+  FROM (
+    SELECT btrim(phone) AS normalized_phone
+    FROM public.profiles
+    WHERE phone IS NOT NULL AND btrim(phone) <> ''
+    GROUP BY btrim(phone)
+    HAVING count(*) > 1
+  ) duplicates;
+
+  IF duplicate_count > 0 THEN
+    RAISE EXCEPTION 'MATAEMNA_PHONE_DUPLICATES: found % duplicated phone value(s) in public.profiles; resolve duplicates before applying migration 0007', duplicate_count
+      USING ERRCODE = '23505', HINT = 'Find duplicates with: SELECT btrim(phone), count(*) FROM public.profiles WHERE phone IS NOT NULL AND btrim(phone) <> '''' GROUP BY btrim(phone) HAVING count(*) > 1;';
+  END IF;
+END $;
+
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_phone_unique_verified_idx
   ON public.profiles (phone)
   WHERE phone IS NOT NULL AND btrim(phone) <> '';
