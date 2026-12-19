@@ -59,10 +59,10 @@ select throws_ok(
      values ('41000000-0000-4000-8000-000000000002', 'Cross restaurant attempt', now(), now() + interval '1 day') $$,
   '42501', null, 'cashier cannot create offers for another restaurant'
 );
-select is((with changed as (
-  update public.restaurant_offers set title = 'Unauthorized change'
-  where id = '43000000-0000-4000-8000-000000000004' returning 1
-) select count(*) from changed), 0::bigint, 'cashier cannot update another restaurant offer');
+update public.restaurant_offers set title = 'Unauthorized change'
+where id = '43000000-0000-4000-8000-000000000004';
+select is((select title from public.restaurant_offers where id = '43000000-0000-4000-8000-000000000004'),
+  'Other restaurant offer', 'cashier cannot update another restaurant offer');
 reset role;
 
 -- Drivers cannot create offers.
