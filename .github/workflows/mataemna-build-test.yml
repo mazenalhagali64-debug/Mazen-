@@ -8,7 +8,7 @@ on:
     paths:
       - "mataemna*.zip"
       - "patches/apply-customer-otp.py"
-      - "patches/dedupe-customer-otp-state.py"
+      - "patches/dedupe-customer-otp-state.py"\n      - "patches/apply-restaurant-offers.py"\n      - "supabase/migrations/0009_restaurant_offers.sql"
       - "supabase/migrations/0008_require_verified_customer_phone.sql"
       - ".github/workflows/mataemna-build-test.yml"
   push:
