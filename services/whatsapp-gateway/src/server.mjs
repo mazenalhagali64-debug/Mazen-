@@ -45,7 +45,7 @@ const otpDelivery = OTP_BEARER_SECRET && OTP_HMAC_SECRET ? createOtpDelivery({
     async sendVerificationMessage({ phoneE164, code }) {
       if (!socket || state !== 'connected') throw new Error('provider_not_connected')
       const jid = `${phoneE164.slice(1)}@s.whatsapp.net`
-      const sent = await socket.sendMessage(jid, { text: `رمز التحقق الخاص بك: ${code}\\nلا تشارك هذا الرمز مع أي شخص.` })
+      const sent = await socket.sendMessage(jid, { text: `رمز التحقق الخاص بك: ${code}\nلا تشارك هذا الرمز مع أي شخص.` })
       return { providerMessageId: sent?.key?.id || 'accepted' }
     }
   }
