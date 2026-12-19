@@ -54,7 +54,7 @@ Do not add these values to GitHub Actions for the fake-provider CI. If a separat
 
 1. Enable the Phone provider in Authentication > Sign In / Providers.
 2. Keep automatic phone confirmation disabled; otherwise Auth may skip OTP delivery and the hook will not run.
-3. Configure Authentication > Hooks > Send SMS as an HTTP Hook pointing to the deployed `send-sms` Edge Function.
+3. Deploy the `send-sms` Edge Function with JWT verification disabled for this webhook endpoint (`verify_jwt=false`); its Standard Webhooks signature is the request authentication. Then configure Authentication > Hooks > Send SMS as an HTTP Hook pointing to that function.
 4. Use the Standard Webhooks secret generated for that hook as `SEND_SMS_HOOK_SECRET`.
 5. Configure CAPTCHA under Authentication > Bot and Abuse Protection. Choose Cloudflare Turnstile or hCaptcha, save the provider secret in Supabase, and ensure the client obtains a fresh challenge token and passes it as `captchaToken` to `signInWithOtp`.
 6. Confirm the configured Auth limits. Supabase's current defaults documented for Auth are 30 SMS per hour per project, 30 sign-up/sign-in requests per 5 minutes per IP, a 60-second per-user OTP resend interval, and 30 verification requests per 5 minutes per IP. Adjust only after considering abuse and provider capacity.
