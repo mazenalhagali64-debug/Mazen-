@@ -72,4 +72,12 @@ This migration is included for local CI only. Never apply it to production from 
 
 ## CI test scope
 
-CI uses a new local Supabase database and a fake WhatsApp provider. It must cover Auth OTP validity, one-time verification, phone mismatch, attempt limits, concurrent requests, role-based RLS, and checkout rejection for unverified accounts. No production project credentials or real WhatsApp number are used.
+CI uses a new local Supabase database and a fake WhatsApp provider. The current checks cover:
+
+- Supabase Auth OTP request and successful verification using local fixed test numbers.
+- Phone binding (a fixed code configured for one number is rejected for another number).
+- Auth verification rate limiting.
+- pgTAP coverage for verified-phone checkout, role-based RLS, and restaurant-offer visibility and cashier/admin boundaries.
+- Gateway signature, timestamp, nonce replay, fake-provider delivery, and delivery rate-limit tests.
+
+Important limitation: Supabase's fixed `auth.sms.test_otp` codes are intentionally reusable and do not expire. Therefore this local CI path does not prove single-use OTP behavior, dynamic-code expiry, or concurrent single-use verification. Those semantics are handled by Supabase Auth for real generated OTPs, but require a dynamic test SMS hook/provider to verify end-to-end. CI uses no production credentials and never pairs a real WhatsApp number.
