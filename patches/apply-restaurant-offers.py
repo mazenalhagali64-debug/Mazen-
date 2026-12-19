@@ -5,6 +5,7 @@ import sys
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 customer = root / "apps/customer/src/App.tsx"
+customer_auth = root / "apps/customer/src/auth.ts"
 cashier = root / "apps/cashier/src/App.tsx"
 customer_css = root / "apps/customer/src/styles.css"
 cashier_css = root / "apps/cashier/src/styles.css"
@@ -16,6 +17,36 @@ def replace_once(path: Path, old: str, new: str):
     if old not in source:
         raise SystemExit(f"patch anchor missing in {path}: {old[:90]!r}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+replace_once(customer_auth,
+"""export async function ensureSession() {
+  const { data } = await supabase.auth.getSession()
+  if (data.session) return data.session
+  const captchaToken = await getCaptcha()
+  const { data: d, error } = await supabase.auth.signInAnonymously({ options: { captchaToken } })
+  if (error) throw error
+  return d.session!
+}""",
+"""export async function ensureSession() {
+  const { data } = await supabase.auth.getSession()
+  let session = data.session
+  if (!session) {
+    const captchaToken = await getCaptcha()
+    const { data: d, error } = await supabase.auth.signInAnonymously({ options: { captchaToken } })
+    if (error) throw error
+    session = d.session!
+  }
+  const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle()
+  if (profileError || profile?.role !== 'customer') {
+    await supabase.auth.signOut()
+    throw new Error('هذا التطبيق مخصص لحسابات الزبائن فقط. افتح التطبيق المناسب لحسابك.')
+  }
+  return session
+}""")
+
+replace_once(customer,
+"""ensureSession().then(() => setReady(true)).catch(() => setErr('تعذّر الاتصال. تأكد من الإنترنت ثم أعد المحاولة.'))""",
+"""ensureSession().then(() => setReady(true)).catch((e) => setErr((e as Error).message || 'تعذّر الاتصال. تأكد من الإنترنت ثم أعد المحاولة.'))""")
 
 replace_once(customer,
 """  const [active, setActive] = useState<string | null>(null)
