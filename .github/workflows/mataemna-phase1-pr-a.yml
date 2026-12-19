@@ -62,6 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         app: [customer, cashier, driver, admin]
     steps:
@@ -99,7 +100,11 @@ jobs:
             pnpm exec cap sync android
             cd android
             chmod +x ./gradlew
-            ./gradlew --no-daemon assembleDebug
+            for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 assembleDebug; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 15))
+          done
           fi
 
   build-apps:
