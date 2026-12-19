@@ -27,7 +27,7 @@ def replace_section(path: Path, start: str, end: str, new: str):
     b = source.find(end, a + len(start))
     if a < 0 or b < 0:
         raise SystemExit(f"section anchors missing in {path}: {start!r} / {end!r}")
-    path.write_text(source[:a] + new.rstrip() + "\\n\\n" + source[b:], encoding="utf-8")
+    path.write_text(source[:a] + new.rstrip() + "\n\n" + source[b:], encoding="utf-8")
 
 replace_once(customer_auth,
 """export async function ensureSession() {
@@ -307,6 +307,6 @@ admin_css_path = root / "apps/admin/src/styles.css"
 admin_css = "\n/* Admin restaurant editor */\n.admin-rest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n.admin-rest-grid input{margin:4px 0 10px}\n.admin-rest-check{display:flex;align-items:center;gap:8px;margin:8px 0}\n.admin-rest-check input{width:auto;margin:0}\n.admin-cashier-fields{margin:12px 0;padding:12px;background:#F7F2EA;border-radius:12px}\n.admin-cashier-fields summary{font-weight:700;cursor:pointer}\n@media(max-width:480px){.admin-rest-grid{grid-template-columns:1fr}}\n"
 admin_css_source = admin_css_path.read_text(encoding="utf-8")
 if "/* Admin restaurant editor */" not in admin_css_source:
-    admin_css_path.write_text(admin_css_source.rstrip() + "\\n" + admin_css, encoding="utf-8")
+    admin_css_path.write_text(admin_css_source.rstrip() + "\n" + admin_css, encoding="utf-8")
 
 print("restaurant offers and admin editor patch applied")
