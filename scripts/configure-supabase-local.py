@@ -3,6 +3,11 @@ from pathlib import Path
 
 path = Path("supabase/config.toml")
 path.parent.mkdir(parents=True, exist_ok=True)
+# Supabase CLI v2 may generate config.jsonc, which takes precedence over TOML.
+# Remove that generated default so this CI-only TOML configuration is actually used.
+jsonc_path = path.with_suffix(".jsonc")
+if jsonc_path.exists():
+    jsonc_path.unlink()
 if not path.exists():
     path.write_text("""project_id = "mataemna-ci"
 
