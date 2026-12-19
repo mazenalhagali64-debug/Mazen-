@@ -41,29 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           supabase init --force
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          p = Path("supabase/config.toml")
-          text = p.read_text()
-          if "[auth.sms]" not in text:
-              text += '\\n[auth.sms]\\nenable_signup = true\\nenable_confirmations = true\\nmax_frequency = "1s"\\notp_length = 6\\notp_expiry = 300\\n'
-          else:
-              match = re.search(r"(?ms)^\\[auth\\.sms\\]\\s*\\n(.*?)(?=^\\[|\\Z)", text)
-              if not match:
-                  raise SystemExit("could not locate [auth.sms] section")
-              block = match.group(1)
-              for key, value in (("enable_signup", "true"), ("enable_confirmations", "true"), ("max_frequency", '"1s"'), ("otp_length", "6"), ("otp_expiry", "300")):
-                  pattern = rf"(?m)^{key}\\s*=.*$"
-                  if re.search(pattern, block):
-                      block = re.sub(pattern, f"{key} = {value}", block)
-                  else:
-                      block += f"\\n{key} = {value}"
-              text = text[:match.start(1)] + block + text[match.end(1):]
-          if "[auth.sms.test_otp]" not in text:
-              text += '\\n[auth.sms.test_otp]\\n"+15555550123" = "123456"\\n"+15555550124" = "654321"\\n"+15555550125" = "789012"\\n"+15555550126" = "345678"\\n'
-          p.write_text(text)
-          PY
+          python3 scripts/configure-supabase-local.py
       - name: Start fresh local Supabase stack
         run: supabase start --exclude studio,logflare,vector --yes
       - name: Apply migrations to new local database only
