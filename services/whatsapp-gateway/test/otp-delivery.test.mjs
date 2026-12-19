@@ -8,11 +8,11 @@ const bearerSecret = 'test-bearer-secret-0123456789-abcdefghijk'
 const hmacSecret = 'test-hmac-secret-0123456789-abcdefghijk'
 const phoneE164 = '+4915112345678'
 
-function harness({ time = 1_800_000_000_000, limit = 3 } = {}) {
+function harness({ time = 1_800_000_000_000, limit = 3, nonceStore = new Map() } = {}) {
   let now = time
   const sent = []
   const provider = createFakeWhatsAppProvider(sent)
-  const deliver = createOtpDelivery({ provider, bearerSecret, hmacSecret, now: () => now })
+  const deliver = createOtpDelivery({ provider, bearerSecret, hmacSecret, now: () => now, nonceStore })
   function request({ nonce = randomBytes(18).toString('base64url'), phone = phoneE164, otp = '123456', ip = '192.0.2.10', at = now, signatureOverride, bearer = bearerSecret, omitSignature = false } = {}) {
     const timestamp = String(at)
     const rawBody = JSON.stringify({ phoneE164: phone, otp, requestId: 'ci-request-0001' })
@@ -75,6 +75,29 @@ test('rejects an incorrect Bearer secret', async () => {
 test('rejects a stale timestamp before nonce consumption', async () => {
   const h = harness()
   assert.equal((await h.request({ at: 1_799_999_800_000 })).status, 401)
+  assert.equal(h.sent.length, 0)
+})
+
+
+test('uses a shared atomic nonce store across gateway instances', async () => {
+  const consumed = new Set()
+  const nonceStore = {
+    async consume(nonce) {
+      if (consumed.has(nonce)) return false
+      consumed.add(nonce)
+      return true
+    }
+  }
+  const first = harness({ nonceStore })
+  const second = harness({ nonceStore })
+  const nonce = 'shared-store-nonce-00001'
+  assert.equal((await first.request({ nonce })).status, 200)
+  assert.equal((await second.request({ nonce })).status, 409)
+})
+
+test('fails closed when the shared nonce store is unavailable', async () => {
+  const h = harness({ nonceStore: { async consume() { throw new Error('offline') } } })
+  assert.equal((await h.request()).status, 503)
   assert.equal(h.sent.length, 0)
 })
 
