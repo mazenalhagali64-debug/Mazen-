@@ -80,7 +80,7 @@ jobs:
         run: supabase db reset --local
       - name: Run pgTAP verified-phone and role RLS tests
         run: supabase test db
-      - name: Test Supabase Auth OTP validity, reuse, phone binding, concurrency and rate limit
+      - name: Test Supabase Auth OTP delivery, phone binding and rate limit with fixed local OTPs
         shell: bash
         run: bash scripts/test-local-supabase-auth.sh
       - name: Stop local Supabase stack
