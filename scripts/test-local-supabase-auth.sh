@@ -35,6 +35,7 @@ phone_a='+15555550123'
 phone_b='+15555550124'
 phone_c='+15555550125'
 phone_d='+15555550126'
+phone_e='+15555550127'
 
 expect_code "$(request_otp "$phone_a")" 200 "request OTP"
 expect_code "$(verify_code "$phone_a" 123456)" 200 "valid OTP creates session"
@@ -71,6 +72,16 @@ if [ "$successes" -ne 1 ]; then
   exit 1
 fi
 echo "PASS: concurrent verification accepted exactly one request ($status_a / $status_b)"
+
+
+expect_code "$(request_otp "$phone_e")" 200 "request OTP for expiry test"
+sleep 6
+expired="$(verify_code "$phone_e" 567890)"
+if [ "$expired" = 200 ]; then
+  echo 'FAIL: expired OTP unexpectedly verified'
+  exit 1
+fi
+echo "PASS: expired OTP rejected (HTTP $expired)"
 
 expect_code "$(request_otp "$phone_d")" 200 "request OTP for verification rate limit"
 rate_limited=0
