@@ -95,9 +95,13 @@ select throws_ok(
 -- Anonymous users have no visibility and cannot call checkout.
 set local role anon;
 select ok(not has_table_privilege(current_user, 'public.orders', 'select'), 'anonymous cannot select orders');
-select throws_ok(
-  $$ select public.place_order(null, '[]'::jsonb, 'Anonymous', null, 'Test address', 33.54, 36.36, null, null) $$,
-  'P0001', 'AUTH_REQUIRED', 'anonymous checkout is rejected'
+select ok(
+  not has_function_privilege(
+    current_user,
+    'public.place_order(uuid,jsonb,text,text,text,double precision,double precision,text,text)',
+    'execute'
+  ),
+  'anonymous cannot execute checkout RPC'
 );
 reset role;
 
