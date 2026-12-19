@@ -93,7 +93,7 @@ replace_once(customer,
       {list === null""",
 """      {active && <button className="cta" style={{ width: '100%', marginBottom: 14 }} onClick={() => onTrack(active)}>تابع طلبك الحالي</button>}
       {offers.length > 0 && <section className="offers-section">
-        <div className="offers-heading"><span>عروض مميزة</span><small>لفترة محدودة</small></div>
+        <div className="offers-heading"><span>العروض</span><small>عروض المطاعم</small></div>
         <div className="offers-list">{offers.map(o => <article className="offer-card" key={o.id}>
           <span className="offer-tag">عرض خاص</span><h3>{o.title}</h3>
           {o.description && <p>{o.description}</p>}
