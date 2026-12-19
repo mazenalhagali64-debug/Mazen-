@@ -147,7 +147,7 @@ function Rests() {
     if (f.name.trim().length < 2) return setM('اكتب اسم المطعم.')
     if (!editing && (f.email.trim() || f.password) && (!f.email.trim() || f.password.length < 8))
       return setM('لإنشاء حساب كاشير أدخل البريد وكلمة سر من 8 أحرف على الأقل.')
-    const payload = { ...f, create_cashier: !editing && Boolean(f.email.trim() && f.password.length >= 8) }
+    const payload = { ...f, cashier_name: f.cname, create_cashier: !editing && Boolean(f.email.trim() && f.password.length >= 8) }
     run(() => call(editing ? 'updateRestaurant' : 'createRestaurant', {
       ...payload, ...(editing ? { restaurant_id: editing } : {})
     }), () => { setF({ ...blank }); setEditing('') })
