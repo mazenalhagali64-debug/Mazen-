@@ -2,6 +2,36 @@
 from pathlib import Path
 
 path = Path("supabase/config.toml")
+path.parent.mkdir(parents=True, exist_ok=True)
+if not path.exists():
+    path.write_text("""project_id = "mataemna-ci"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000"]
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.sms]
+enable_signup = true
+enable_confirmations = true
+max_frequency = "1s"
+otp_length = 6
+otp_expiry = 300
+""", encoding="utf-8")
 lines = path.read_text(encoding="utf-8").splitlines()
 
 def section_bounds(name):
