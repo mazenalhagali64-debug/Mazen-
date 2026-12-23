@@ -62,3 +62,12 @@ Not implemented:
 ## Latest size-audit correction (2026-12-23)
 
 A review of the first expanded-APK audit found that the ZIP listing timestamp parser did not match the runner's timestamp format, so it reported zero expanded APK bytes. That result was not accepted as a valid size measurement. The parser has been corrected and the audit now fails closed if expanded APK contents cannot be measured. A fresh CI run is queued for the corrected implementation; the 300 MiB expanded-footprint check is not yet confirmed.
+
+
+## Device compatibility diagnostics and APK artifact (2026-12-23)
+
+- Added `android/app/src/main/java/ai/phoenix/car/DeviceProfile.kt`: a local, read-only snapshot of Android API/version, supported ABIs, total RAM, hardware and SoC model where available.
+- Added a **فحص توافق الجهاز** action to the prototype screen. It does not request microphone, location, network, serial-number, or account permissions and does not transmit the profile.
+- Updated the Android README with the diagnostic scope and privacy limits.
+- Updated CI to upload the debug APK as a 7-day artifact only after the APK size gate passes.
+- The latest engine tests passed. Android build, expanded APK measurement, and artifact upload are still running; no successful artifact or final 300 MiB acceptance is claimed yet.
