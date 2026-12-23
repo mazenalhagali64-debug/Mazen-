@@ -64,3 +64,6 @@ jobs:
       - name: Build debug APK
         working-directory: PHOENIX/CAR-AI/android
         run: gradle assembleDebug
+      - name: Enforce 300 MiB APK budget
+        working-directory: PHOENIX/CAR-AI/android
+        run: node ../tools/size-audit.mjs
