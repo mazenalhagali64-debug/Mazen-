@@ -51,3 +51,11 @@ Run node --check on public/app.js and public/sw.js. Validate public/manifest.web
 
 ## License
 MIT. See LICENSE.
+
+## Multi-agent operating model
+
+PHOENIX's target workflow is documented in [COUNCIL-OPERATING-MODE.md](./COUNCIL-OPERATING-MODE.md). It defines capability discovery, task delegation, repository implementation, independent review, verification gates, and evidence-based delivery.
+
+**Current limitation:** this no-key browser edition does not automatically call Claude or ChatGPT, and it does not have access to their private website sessions. A generated prompt is a manual handoff, not proof that another model was consulted. Automated delegation requires a real authorized provider integration; no passwords, session cookies, or private browser tokens should be collected.
+
+The council must report unavailable integrations and unrun tests honestly, keep repository changes on a branch, and avoid declaring completion until the applicable review and verification gates are satisfied.
