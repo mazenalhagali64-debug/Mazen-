@@ -4,70 +4,74 @@ Updated: 2026-12-23
 
 ## Current milestone
 
-Foundation committed on branch `car-ai/offline-foundation-v1`.
+Foundation and minimal Android host shell are committed on `car-ai/offline-foundation-v1`.
 
 Implemented:
-- Product vision and driver-domain map.
-- Safety boundaries and read-only Android inventory helper.
-- Arabic/Syrian phrase normalizer and deterministic intent router prototype.
-- Intent/capability catalogue and Node tests.
-- GitHub Actions workflow.
-- Voice personality and welcome specification.
-- Local greeting policy module and tests.
-- Local Syrian Arabic conversation manager with spoken replies, clarification, cancellation, and navigation confirmation proposals.
-- Conversation response tests.
-- Offline speech pipeline adapter contract and tests (native ASR/TTS engines not yet integrated).
-- Size-aware Arabic ASR/TTS candidate shortlist: Moonshine Arabic quantized (~142 MB) + Nabra INT4 Arabic MSA (~57 MB) reserved as evaluation candidates; neither is integrated or validated for Syrian dialect.
-- Lazy-load runtime governor with one-inference-at-a-time policy, memory trimming, sleep/unload lifecycle, and tests.
-- CI APK build verified on the Android shell baseline: debug APK compressed size 814,361 bytes (0.78 MiB). The earlier compressed-APK-only check passed; the newer expanded-APK plus reserved-model budget audit is pending.
-- Minimal native Android host shell with a concrete lifecycle memory bridge, lazy-runtime controller contract, and foreground/background/memory-pressure callbacks.
-- Android shell CI build job; production microphone, ASR/TTS, and vehicle integration remain excluded.
+- Product vision, driver-domain map, safety boundaries, and read-only Android inventory helper.
+- Arabic/Syrian phrase normalizer, deterministic intent router prototype, intent catalogue, and Node tests.
+- Local conversation manager for greetings, thanks, farewells, clarification, cancellation, correction, and navigation confirmation proposals.
+- Welcome coordinator for trusted driver-door, head-unit-start, and steering-wheel voice-key events; no direct sensor integration yet.
+- Offline speech pipeline orchestration contract and tests. This is not a production ASR/TTS implementation.
+- Lazy runtime governor contract: one inference at a time, load on demand, memory trimming and sleep/unload policy.
+- Minimal native Android shell, local device compatibility diagnostics, and Android lifecycle memory bridge.
+- CI Android debug build, expanded APK measurement, planned-model reservation, and 7-day debug APK artifact upload.
 
 Not implemented:
-- Offline speech-to-text production adapter.
-- Offline Arabic text-to-speech production adapter.
-- Android microphone and steering-wheel-key application.
-- Native ASR/TTS runtime implementation behind the lifecycle controller contract.
+- Production offline speech-to-text engine or Android microphone capture.
+- Production offline Arabic/Syrian text-to-speech engine.
+- Native sherpa-onnx runtime integration.
+- Always-listening wake word.
 - Trusted vehicle door event integration.
-- Real navigation handoff or vehicle control.
-- Vehicle capability verification.
-- Release APK and measured installed-size / RAM benchmarks.
+- Authorized vehicle controls or real navigation handoff.
+- Release APK and measured runtime RAM/latency on the target head unit.
 
-## Test evidence
+## Latest verified CI evidence (2026-12-23)
 
-- GitHub Actions run **51399698830** completed with conclusion **success** for the Android shell baseline. `gradle assembleDebug` completed successfully and produced `app-debug.apk` at **814,361 bytes (0.78 MiB compressed)**. The compressed-APK-only check passed. This does not measure expanded installed footprint or include future model assets.
-- GitHub Actions run **51399034042** completed with conclusion **success** for commit `4e21a6c02e68ad5c3b297a57470808940e59c20f`; it ran the Node suite including runtime-governor tests and syntax checks.
-- A newer CI size audit now measures expanded APK contents and reserves the planned ASR/TTS model footprint. Its result is pending; do not treat the 300 MiB target as verified yet.
+Workflow run **51412364239** for commit `54ba4e52fdee21b823317eb35ce6e9f215ffd22d` completed successfully.
 
-## Resource policy
+Both jobs passed:
+- `engine-tests`: catalogue validation, offline intent tests, and engine syntax checks.
+- `android-shell-build`: Android SDK setup, Gradle build, expanded APK size audit, and debug APK artifact upload.
 
-- Hard installed-size limit: less than 300 MiB including mandatory model assets.
+Measured size audit:
+- Debug APK compressed size: **819,569 bytes**.
+- Expanded APK contents: **2,382,325 bytes**.
+- Planned model reservation: **199,000,000 bytes** (Moonshine Arabic ASR candidate 142,000,000 + Nabra Arabic MSA TTS candidate 57,000,000).
+- Downloaded model files in CI: **0 bytes**.
+- Enforced total: **201,382,325 / 314,572,800 bytes**, reported as **192.05 / 300 MiB**.
+- Result: **SIZE AUDIT PASSED**.
+
+The audit is a budget gate using expanded APK contents plus the larger of planned model reservation or downloaded model files. It does not yet measure an installed app on the actual head unit or runtime RAM. Published model sizes are planning estimates, not measured downloads.
+
+Debug artifact:
+- Name: `phoenix-car-ai-debug-apk`
+- Artifact ID: `17696756499`
+- Uploaded successfully; expires **2026-12-30 18:57 UTC**.
+- Workflow: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51412364239
+
+## Speech model decision
+
+- Moonshine Base Arabic quantized is an ASR evaluation candidate (~142 MB); Syrian colloquial accuracy is not validated.
+- Nabra 82M Arabic INT4 is a TTS evaluation candidate (~57 MB); its documented voice is Modern Standard Arabic, not Syrian dialect.
+- Neither model nor the sherpa-onnx native runtime is integrated yet.
+- Do not claim a Syrian voice or production offline speech until tested on representative Syrian phrases and the actual vehicle head unit.
+
+## Resource and safety policy
+
+- Hard target: complete app plus mandatory model assets strictly below 300 MiB.
+- Do not ship unused Android ABIs; determine the head-unit ABI before adding native libraries.
 - Keep the deterministic core lightweight; no always-running general-purpose LLM.
-- Load ASR and TTS only on demand.
-- Run one inference task at a time.
-- Unload TTS first, then ASR, on memory pressure or sleep.
-- Do not claim RAM or latency figures until measured on the actual head unit.
+- Load ASR/TTS on demand and unload under memory pressure.
+- No cloud fallback; inference remains local after model assets are installed.
+- Prototype activation remains explicit; no always-on microphone or wake-word service yet.
+- Preserve the factory voice assistant and steering-wheel behavior.
+- Vehicle actions remain unavailable until official, authorized interfaces are identified and validated. Never guess a command or execute an uncertain action.
 
-## Next steps
+## Next implementation steps
 
-1. Confirm the latest expanded-APK plus model-reservation CI audit.
-2. Verify sherpa-onnx Android ABI/API and native artifact contents before adding any runtime dependency.
-3. Benchmark the candidate Arabic TTS voice and ASR model for Syrian colloquial quality before selecting production assets.
-4. Connect native ASR/TTS adapters behind the tested contracts without exceeding the complete installed-size budget.
-4. Measure the complete installed footprint and peak runtime RAM on the actual head unit.
-5. Benchmark Syrian Arabic accuracy, cold start, and response latency.
-6. Verify documented, authorized vehicle events without disturbing factory systems.
-
-
-## Latest size-audit correction (2026-12-23)
-
-A review of the first expanded-APK audit found that the ZIP listing timestamp parser did not match the runner's timestamp format, so it reported zero expanded APK bytes. That result was not accepted as a valid size measurement. The parser has been corrected and the audit now fails closed if expanded APK contents cannot be measured. A fresh CI run is queued for the corrected implementation; the 300 MiB expanded-footprint check is not yet confirmed.
-
-
-## Device compatibility diagnostics and APK artifact (2026-12-23)
-
-- Added `android/app/src/main/java/ai/phoenix/car/DeviceProfile.kt`: a local, read-only snapshot of Android API/version, supported ABIs, total RAM, hardware and SoC model where available.
-- Added a **فحص توافق الجهاز** action to the prototype screen. It does not request microphone, location, network, serial-number, or account permissions and does not transmit the profile.
-- Updated the Android README with the diagnostic scope and privacy limits.
-- Updated CI to upload the debug APK as a 7-day artifact only after the APK size gate passes.
-- The latest engine tests passed. Android build, expanded APK measurement, and artifact upload are still running; no successful artifact or final 300 MiB acceptance is claimed yet.
+1. Confirm the head-unit ABI and Android/runtime compatibility from a verified device profile.
+2. Inspect the exact sherpa-onnx Android artifact, ABI-specific native libraries, APIs, and license before adding it.
+3. Build an explicit-activation microphone capture path with clear permission handling and no background listening.
+4. Integrate the smallest compatible ASR/TTS pair behind the existing tested contracts, with actual model files accounted for in the 300 MiB gate.
+5. Benchmark Syrian colloquial recognition, cabin-noise accuracy, TTS intelligibility, cold start, latency, peak RAM, and complete installed footprint on the actual head unit.
+6. Only then proceed to authorized vehicle event and control integration without disturbing factory systems.
