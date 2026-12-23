@@ -57,3 +57,8 @@ Not implemented:
 4. Measure the complete installed footprint and peak runtime RAM on the actual head unit.
 5. Benchmark Syrian Arabic accuracy, cold start, and response latency.
 6. Verify documented, authorized vehicle events without disturbing factory systems.
+
+
+## Latest size-audit correction (2026-12-23)
+
+A review of the first expanded-APK audit found that the ZIP listing timestamp parser did not match the runner's timestamp format, so it reported zero expanded APK bytes. That result was not accepted as a valid size measurement. The parser has been corrected and the audit now fails closed if expanded APK contents cannot be measured. A fresh CI run is queued for the corrected implementation; the 300 MiB expanded-footprint check is not yet confirmed.
