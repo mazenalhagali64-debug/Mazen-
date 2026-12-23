@@ -15,6 +15,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var deviceDetails: TextView
+    private lateinit var copyButton: Button
     private var latestDeviceProfileText: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,7 +52,7 @@ class MainActivity : Activity() {
             }
         }
 
-        val copyButton = Button(this).apply {
+        copyButton = Button(this).apply {
             text = "نسخ معلومات الجهاز"
             visibility = Button.GONE
             setOnClickListener {
