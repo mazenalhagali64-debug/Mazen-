@@ -1,0 +1,14 @@
+{
+  "name": "phoenix-car-ai-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline Syrian-Arabic intent parser and simulator for PHOENIX CAR AI",
+  "scripts": {
+    "test": "node --test",
+    "parse": "node src/cli.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
