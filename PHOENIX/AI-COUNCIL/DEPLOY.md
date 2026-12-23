@@ -1,34 +1,31 @@
-# Deploy PHOENIX AI COUNCIL from a phone
+# Publish PHOENIX AI COUNCIL from GitHub
 
-This deploy uses Cloudflare Workers + D1. The free plan currently lists 100,000 Worker requests/day; D1 free quotas include daily read/write limits and 5 GB total storage. These are quotas, not an uptime guarantee. Verify current terms before deploying.
+This guide publishes the no-key PWA as a static site. It does not require a Cloudflare account, database, API key, payment card, or local computer.
 
-## 1. Create a free Cloudflare account
-Open https://dash.cloudflare.com/sign-up and choose the Free plan. Do not add a payment method or upgrade. If the signup flow asks for a card, stop; do not enter payment details.
+## One-time repository setup
+1. Open repository Settings.
+2. Open Pages.
+3. Under Build and deployment, choose GitHub Actions as the source.
+4. Save the setting.
 
-## 2. Create the D1 database
-In the Cloudflare dashboard:
-1. Open Workers & Pages.
-2. Open D1 SQL Database.
-3. Create a database named `phoenix-ai-council`.
-4. Open its Console and run the contents of `schema.sql`.
-5. Copy the database ID.
+## Publish
+1. Open the Actions tab.
+2. Select Publish PHOENIX AI COUNCIL to GitHub Pages.
+3. Select Run workflow and confirm.
+4. Wait for the workflow to finish successfully.
+5. Open the Pages URL shown in the deployment job summary.
 
-## 3. Deploy the Worker
-The source is in this folder. Cloudflare's dashboard deployment flow may vary. If using the online editor:
-1. Create a Worker named `phoenix-ai-council`.
-2. Paste `worker.js` into the Worker editor.
-3. Add a D1 binding named `DB` and select the database created above.
-4. Add a secret named `ADMIN_TOKEN` containing a long random value. Keep it private.
-5. Deploy and copy the Worker HTTPS URL.
+The app is published from PHOENIX/AI-COUNCIL/public. It is designed to work under a repository subpath and registers its service worker relative to that path.
 
-For the static dashboard, upload the `public` directory as Worker static assets or deploy this folder through the supported Workers & Pages Git integration. Do not publish the admin token in HTML or JavaScript.
+## Use on Android
+1. Open the published HTTPS address in Chrome.
+2. Use the browser menu and choose Install app or Add to Home screen when offered.
+3. Start PHOENIX from its home-screen icon.
+4. Create a task, copy a prompt, open the selected AI website, and paste the answer back into the council.
 
-## 4. Important limitations
-- Cloudflare Workers are request-driven serverless functions, not a continuously running n8n server.
-- This project does not pretend to be n8n. The Claude n8n connector expects an actual n8n MCP endpoint. A custom MCP endpoint is a separate future component and must implement MCP transport and authentication correctly.
-- A Claude/DeepSeek consumer chat account cannot be called as an API just because it has a website login.
-- Gemini API has an official free tier for eligible models, with rate limits. Check current availability and terms in Google AI Studio.
-- Do not add paid billing. If a provider requires payment details, leave that provider disabled.
-
-## 5. First verification
-Open `https://YOUR-WORKER.workers.dev/api/health`. It should return JSON with `ok: true` and `storage: true` after the D1 binding is configured.
+## Important
+- No-key mode is a guided manual bridge. The app cannot silently call consumer ChatGPT or Claude accounts.
+- Never paste passwords, session cookies, or private login tokens into PHOENIX.
+- Tasks are saved only in the browser on the device. Use the backup option to export a JSON backup before changing phones or clearing browser data.
+- The GitHub Pages workflow is manually triggered; publishing requires the repository owner to enable Pages and run it.
+- Optional server/API integrations are not part of this release.

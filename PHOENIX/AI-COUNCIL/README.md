@@ -1,37 +1,53 @@
 # PHOENIX AI COUNCIL
 
-A mobile-first, zero-budget orchestration foundation for PHOENIX.
+A mobile-first, privacy-first AI collaboration workspace for ChatGPT and Claude.
 
-## Non-negotiable constraints
-- No paid APIs, subscriptions, or paid hosting.
-- No bank card requirement as a design assumption.
-- Keep all work inside `PHOENIX/AI-COUNCIL/`; do not modify existing projects.
-- Never store provider keys in Git. Configure secrets in the hosting dashboard.
-- Never claim a consumer chat subscription is an API.
+**No API keys. No backend account. No paid hosting required for the basic workflow.**
 
-## Honest provider model
-The free websites for Claude, Gemini, DeepSeek, and Qwen are not interchangeable with API access. A website login does not grant an automation API. Automatic model-to-model calls require a provider API that explicitly offers a free quota, or a separately hosted open model. Claude's consumer free plan does not include free Claude API usage. Gemini API has a free tier for eligible models and limits; check the current quota before use. Additional providers may be added only after their current free terms are verified.
+The no-key edition coordinates two consumer AI websites through a transparent human-in-the-loop workflow:
+1. Create a task in PHOENIX.
+2. Copy a tailored prompt and open ChatGPT or Claude.
+3. Paste each model's answer back into the council.
+4. Generate a cross-review prompt so one model can critique both answers.
+5. Generate a final-plan prompt, review the result, approve it, and export a Markdown report.
 
-## Architecture
-- **Dashboard:** static mobile-first web UI.
-- **Coordinator API:** Cloudflare Worker (request-driven; no always-on server process required).
-- **Persistent task store:** Cloudflare D1 free tier.
-- **Model adapters:** provider-specific adapters, enabled only when the user adds a valid free-tier API key.
-- **Human review:** all repository writes and merges require explicit approval.
-- **GitHub:** source control and optional issue/PR integration; never used as a substitute for model API access.
+A normal ChatGPT or Claude website login does not grant API access. The app does not scrape private sessions, automate browser accounts, collect passwords, or pretend to call models in the background.
 
-## Current status
-This is the foundation, not a deployed live service. It becomes reachable after the user creates a Cloudflare account (free plan), creates a D1 database, configures the binding and secrets, and deploys the Worker. Cloudflare free quotas apply and can change.
+## Features
+- Arabic RTL, responsive interface designed for phones first.
+- Installable Progressive Web App when hosted over HTTPS.
+- Offline app shell after first successful load.
+- Local-only task and response storage using browser localStorage.
+- Copy-ready prompts for independent proposals, peer review, and final planning.
+- Export/import JSON backups and export Markdown task reports.
+- Human approval marker before a plan is considered approved.
+- No analytics, trackers, external fonts, or third-party JavaScript dependencies.
 
-## Planned endpoints
-- `GET /api/health`
-- `GET /api/tasks`
-- `POST /api/tasks`
-- `POST /api/tasks/:id/responses`
-- `POST /api/tasks/:id/rounds`
+## Privacy and limitations
+- Tasks and model responses stay in the current browser profile on the current device.
+- The user chooses what to copy to an AI provider. Once text is pasted into ChatGPT or Claude, that provider's own privacy terms apply.
+- Clearing browser data can erase local tasks. Export a backup periodically.
+- No-key mode is semi-manual by design. It does not automatically make ChatGPT and Claude talk to each other.
+- The app does not execute shell commands, edit repositories, or take external actions. It prepares and documents plans; the user performs or separately authorizes execution.
+- Optional API adapters may be added later only for official provider APIs, with clear quota, privacy, and pricing disclosures.
 
-## Security
-Use a long random `ADMIN_TOKEN` Worker secret. Do not expose it in the browser bundle. The first release is a single-user private prototype; before public multi-user use, add proper user authentication, rate limiting, audit logs, and per-provider secret isolation.
+## Run locally
+Open the public/index.html file for a basic preview. For PWA installation and offline caching, serve the public folder over HTTPS or localhost.
 
-## Deploy
-See [DEPLOY.md](./DEPLOY.md).
+## Deploy as a free public website
+The repository includes a GitHub Pages workflow at .github/workflows/ai-council-pages.yml.
+1. In repository Settings, enable Pages and select GitHub Actions as the build/deploy source.
+2. Open Actions and select Publish PHOENIX AI COUNCIL to GitHub Pages.
+3. Choose Run workflow.
+4. The published app will be available under the repository GitHub Pages URL, in the PHOENIX/AI-COUNCIL/public subpath.
+
+No Worker, D1 database, ADMIN_TOKEN, API key, or payment method is needed for this edition.
+
+## Optional legacy backend
+worker.js, schema.sql, and wrangler.toml are retained as an earlier server-backed prototype. The no-key PWA does not call that backend. Do not expose the legacy API publicly without a separate security review, authentication design, abuse controls, and migration plan.
+
+## Development checks
+Run node --check on public/app.js and public/sw.js. Validate public/manifest.webmanifest as JSON.
+
+## License
+MIT. See LICENSE.
