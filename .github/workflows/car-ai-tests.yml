@@ -36,5 +36,6 @@ jobs:
           node --check PHOENIX/CAR-AI/engine/src/normalizer.mjs
           node --check PHOENIX/CAR-AI/engine/src/router.mjs
           node --check PHOENIX/CAR-AI/engine/src/conversation.mjs
+          node --check PHOENIX/CAR-AI/engine/src/speech-pipeline.mjs
           node --check PHOENIX/CAR-AI/engine/src/welcome.mjs
           node --check PHOENIX/CAR-AI/engine/src/cli.mjs
