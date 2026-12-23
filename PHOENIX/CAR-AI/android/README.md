@@ -4,10 +4,12 @@ This is a deliberately small Android application shell, not a finished vehicle a
 
 ## Current scope
 - Native Android application entry point.
-- Minimal Activity UI with no third-party runtime dependencies.
+- Minimal Arabic prototype screen with a **فحص توافق الجهاز** action.
+- Read-only device profile: Android version/API, supported ABIs, total RAM, hardware and SoC model where available.
+- Device profile deliberately excludes serial numbers, account data, location, and network identifiers; it is displayed locally and is not transmitted.
 - Lifecycle bridge for foreground/background and Android memory-pressure callbacks.
 - Release build enables code and resource shrinking.
-- No microphone permission, always-on service, network permission, vehicle-control API, or undocumented CAN/vehicle integration is included.
+- No microphone permission, always-on service, network permission, vehicle-control API, or undocumented vehicle integration is included.
 
 ## Build
 Use JDK 17, Android SDK Platform 35, and Gradle 8.9 or a compatible Gradle 8.x distribution:
@@ -20,4 +22,4 @@ gradle assembleRelease
 The Android host currently has no production ASR/TTS adapter. The lifecycle bridge is an integration boundary only. The Node engine remains independently tested.
 
 ## Size gate
-The final acceptance check must include the release APK and every mandatory offline model asset installed alongside it. The complete installed footprint must remain below 300 MiB. This shell does not claim that the finished assistant currently meets that limit.
+The final acceptance check must include the expanded APK contents and every mandatory offline model asset installed alongside it. The complete installed footprint must remain strictly below 300 MiB. CI fails closed if it cannot measure the expanded APK. This shell does not claim that the finished assistant currently meets that limit.
