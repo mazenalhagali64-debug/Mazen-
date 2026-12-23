@@ -5,7 +5,6 @@ import { spawnSync } from "node:child_process";
 const apkRoot = new URL("../android/app/build/outputs/apk/", import.meta.url).pathname;
 const runtimeModelsRoot = new URL("../android/app/build/runtime-models/", import.meta.url).pathname;
 const budgetPath = new URL("../android/model-budget.json", import.meta.url);
-const limitBytes = 300 * 1024 * 1024;
 
 async function walk(dir, found = []) {
   let entries;
@@ -34,6 +33,7 @@ function apkUncompressedBytes(apkPath) {
 }
 
 const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+const limitBytes = budget.limit_bytes;
 const apkFiles = (await walk(apkRoot)).filter(path => path.endsWith(".apk"));
 if (apkFiles.length === 0) {
   console.error("SIZE AUDIT FAILED: no APK artifact found.");
