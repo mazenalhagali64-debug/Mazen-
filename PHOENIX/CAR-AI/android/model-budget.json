@@ -1,0 +1,22 @@
+{
+  "limit_bytes": 314572800,
+  "unit_note": "Published model sizes are rounded MB figures; reservations are conservative planning estimates, not measured downloads.",
+  "plannedModelAssets": [
+    {
+      "id": "moonshine-base-ar-quantized-2026-02-27",
+      "role": "ASR candidate",
+      "bytes": 142000000,
+      "status": "candidate",
+      "language": "Arabic; Syrian colloquial accuracy not yet validated",
+      "source": "https://huggingface.co/csukuangfj2/sherpa-onnx-moonshine-base-ar-quantized-2026-02-27"
+    },
+    {
+      "id": "nabra-82m-arabic-int4",
+      "role": "TTS candidate",
+      "bytes": 57000000,
+      "status": "candidate",
+      "language": "Modern Standard Arabic only; not a Syrian dialect voice",
+      "source": "https://huggingface.co/marwanelamami/nabra-82m-sherpa-onnx"
+    }
+  ]
+}
