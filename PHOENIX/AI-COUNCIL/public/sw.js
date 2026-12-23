@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "phoenix-council-v025";
+const CACHE = "phoenix-council-v026";
 const FILES = ["./", "./index.html", "./styles.css", "./engine.js", "./app.js", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));

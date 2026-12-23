@@ -93,3 +93,7 @@ Each work package now has a manually recorded evidence field. The delivery gate 
 ## Local lessons memory
 
 Users can record a lesson learned on a task. Lessons are stored only in the browser localStorage, included in the existing JSON backup, and surfaced in future prompt context when simple keyword overlap suggests relevance. Up to three matching lessons are suggested. This is transparent heuristic retrieval, not model training or automatic inference; users should verify that a past lesson applies before relying on it. Deleting a task deletes its lesson. No lesson is sent to a provider unless the user copies a prompt containing it.
+
+
+## Structured review findings and repair loop
+The review log records a finding ID, severity (critical/high/medium/low), affected file or area, finding, recommendation, and an optional linked work package. Findings move through open, in progress, ready for retest, verified, or dismissed with a reason. A finding cannot be saved as verified without a retest note of at least 12 characters, and cannot be dismissed without a reason of at least 12 characters. The delivery gate requires every recorded finding to be verified or dismissed with its required note. These are input-completeness controls only: the app does not independently validate the truth of a retest note, the actual code change, or the adequacy of a dismissal. Findings and their notes are included in the Markdown delivery report and the existing JSON backup. Claude review packets include the current finding list so Claude can challenge it independently.
