@@ -33,7 +33,7 @@ Not implemented:
 
 ## Test evidence
 
-GitHub Actions run 51397905513 completed with conclusion **success** for commit 644f814bf115fe10c53afa5799a878224467fda3. This verifies the code and tests present at that commit. The resource-governor additions in the current commit will trigger a new run and are not yet verified by CI.
+GitHub Actions run **51399034042** completed with conclusion **success** for commit `4e21a6c02e68ad5c3b297a57470808940e59c20f`. It ran the full Node test suite, including the new runtime-governor tests, and completed syntax checks successfully. The subsequent workflow/status documentation commits triggered additional runs that were queued at the time of this update.
 
 ## Resource policy
 
