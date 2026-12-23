@@ -23,6 +23,7 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
+          node --check PHOENIX/AI-COUNCIL/public/engine.js
           node --check PHOENIX/AI-COUNCIL/public/app.js
           node --check PHOENIX/AI-COUNCIL/public/sw.js
       - name: Validate manifest
@@ -31,5 +32,6 @@ jobs:
         run: |
           test -s PHOENIX/AI-COUNCIL/public/index.html
           test -s PHOENIX/AI-COUNCIL/public/styles.css
+          test -s PHOENIX/AI-COUNCIL/public/engine.js
           test -s PHOENIX/AI-COUNCIL/public/app.js
           test -s PHOENIX/AI-COUNCIL/public/sw.js

@@ -78,3 +78,8 @@ node --check public/app.js
 node --check public/sw.js
 python -m json.tool public/manifest.webmanifest >/dev/null
 ```
+
+
+## Work packages and acceptance criteria
+
+The task board can create four local work packages: scope and acceptance criteria, implementation, independent review, and verification/delivery. Each package has a suggested owner, a short description, an acceptance criterion, and a manually updated status (not started, in progress, blocked, done). Status changes are recorded in the task activity log and included in the delivery report. These are planning records only: a status marked done is not proof that the work was performed or that its acceptance criterion was satisfied. Claude remains a manual handoff and is never marked as having reviewed a task merely because a review package exists.
