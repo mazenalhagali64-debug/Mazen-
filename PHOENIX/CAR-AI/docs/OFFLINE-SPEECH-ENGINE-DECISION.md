@@ -1,63 +1,75 @@
-# Offline speech engine decision — evaluation baseline
+# Offline speech engine decision — size-constrained shortlist
 
 Updated: 2026-12-23
 
-## Decision
+## Current engineering decision
 
-Use **sherpa-onnx as the first Android integration candidate**, not as a claim that the vehicle head unit has already been tested. It supports Android/arm64 and provides local ASR and TTS APIs. Keep the engine behind small adapters so models can be replaced without changing the conversation/router.
+Keep **sherpa-onnx** as the first Android runtime candidate, but do not add a native dependency or claim the speech engine works until the Android build, ABI, model API, and device benchmarks pass.
 
-### Speech recognition (ASR)
+The complete installed footprint must stay strictly below **300 MiB**, including the expanded APK and all model files. The CI size audit now reserves space for the candidate models even before they are downloaded.
 
-Primary candidate: `sherpa-onnx-moonshine-base-ar-quantized-2026-02-27`.
+## ASR candidate
 
-Reasons:
-- The sherpa-onnx documentation lists this Arabic Moonshine v2 model and explicitly documents Android streaming microphone recognition.
-- The model is quantized, making it a sensible first benchmark for a constrained head unit.
-- The docs list Arabic as a supported Moonshine v2 language.
+**Moonshine Base Arabic quantized (sherpa-onnx)**
 
-Important limitation: Arabic support does **not** prove reliable Syrian colloquial recognition. Benchmark real Syrian phrases, car cabin noise, road noise, music, and different microphone positions before selecting it for production. Keep whisper.cpp multilingual as a comparison candidate if Moonshine's dialect accuracy is insufficient; whisper.cpp documents Android support and recommends tiny/base models for Android, but actual Arabic accuracy and latency still need measurement.
+- Published model repository reports approximately 142 MB total.
+- Files include a 109 MB merged decoder, a 31.3 MB encoder, and a 549 kB token file.
+- This is an Arabic candidate, not proof of Syrian dialect accuracy.
+- Must be benchmarked against recorded Syrian colloquial phrases and realistic cabin noise.
 
-### Speech synthesis (TTS)
+Source: https://huggingface.co/csukuangfj2/sherpa-onnx-moonshine-base-ar-quantized-2026-02-27
 
-Two Arabic candidates are worth listening to:
-1. `vits-piper-ar_JO-SA_dii-high`: documented Arabic VITS/Piper voice with Android engine packages and Kotlin/Java examples. Its Jordanian/Arabic voice is a nearby dialect candidate, not a Syrian voice guarantee.
-2. `supertonic-3-ar`: documented Arabic option in Supertonic 3, 10 speaker IDs, int8 model package, and Android engine packages. Evaluate naturalness, pronunciation, startup time, memory, and whether any speaker sounds suitable for Syrian conversational phrases.
+## TTS candidate
 
-Do not pick a production voice by model name alone. Play the same Syrian welcome and driving phrases through both candidates on the actual unit. Confirm model and voice licenses before redistribution.
+**Nabra-82M Arabic INT4 for sherpa-onnx**
 
-## Runtime architecture
+- Published model card reports 57 MB for the INT4 ONNX model, plus a small voice file and token vocabulary.
+- The model card explicitly describes the voice as Modern Standard Arabic (MSA), not Syrian dialect.
+- Use only as a compact baseline for pronunciation and latency tests; do not claim it meets the desired Syrian conversational voice.
 
-`microphone PCM -> local ASR adapter -> normalizer/router + conversation manager -> local TTS adapter -> Android audio output`
+Source: https://huggingface.co/marwanelamami/nabra-82m-sherpa-onnx
 
-- No network calls, cloud APIs, or remote fallback in the speech path.
-- Model files are separate downloadable assets; first-time model installation may require a connection, but recognition and synthesis after installation must work offline.
-- Do not bundle large model binaries into Git history.
-- Keep microphone activation explicit for the prototype; no always-listening wake word until battery, privacy, and false-trigger behavior are measured.
-- If ASR confidence is low, ask the driver to repeat; never guess a vehicle action.
-- Spoken responses for vehicle intents remain proposals until an official, authorized capability is verified.
-- Keep factory voice assistant and steering-wheel behavior intact.
+## Candidates not selected for the initial 300 MiB budget
 
-## Required head-unit benchmark before choosing a winner
+**Supertonic 3 Arabic INT8** is listed at about 145 MB. Pairing it with the 142 MB Moonshine ASR candidate would reserve about 287 MB for model files alone, before Android runtime libraries and the application. It is therefore excluded from the initial combination unless a materially smaller ASR/TTS pair is proven.
 
-Record and test:
-- Android version, ABI (arm64-v8a or armeabi-v7a), RAM, free storage, CPU/chipset, microphone routing.
-- Cold start and warm start time.
-- Real-time factor / response latency on 2–5 second utterances.
-- Peak memory and CPU while ASR and TTS run.
-- Accuracy on a held-out Syrian phrase set in quiet cabin and with music/road noise.
-- TTS intelligibility at normal car-speaker volume.
+Source: https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11
 
-No performance figures are asserted until measured on the actual Changan X5 Plus head unit.
+## Runtime integration constraints
 
-## Sources
+- Restrict Android packaging to the actual head-unit ABI after it is measured; do not ship unused x86 or other ABI native libraries.
+- Inspect the exact sherpa-onnx Android artifact contents and license before adding it.
+- Do not bundle model binaries in Git history.
+- Keep model downloads optional and separate from the APK; after models are installed, all recognition and synthesis must run offline.
+- Do not include any cloud fallback.
+- Load ASR/TTS only when needed and unload on memory pressure.
+- Explicit user activation only for the prototype; no always-listening wake word yet.
+- Low-confidence recognition must ask for repetition, never guess a vehicle action.
+- Preserve the factory voice assistant and steering-wheel behavior.
+- Vehicle actions remain unavailable until official, authorized vehicle APIs are identified and validated.
 
-- sherpa-onnx Android and offline capabilities: https://github.com/k2-fsa/sherpa-onnx and https://k2-fsa.github.io/sherpa/onnx/
-- Arabic Moonshine v2 model and Android streaming example: https://k2-fsa.github.io/sherpa/onnx/
-- Arabic TTS model catalogue: https://k2-fsa.github.io/sherpa/onnx/tts/all/Arabic/
-- Piper Arabic Jordanian voice details and Android/Kotlin examples: https://k2-fsa.github.io/sherpa/onnx/tts/all/Arabic/vits-piper-ar_JO-SA_dii-high.html
-- Supertonic 3 Arabic model details and Android packages: https://k2-fsa.github.io/sherpa/onnx/tts/all/Arabic/supertonic-3-ar.html
-- whisper.cpp Android support: https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.android
+## Size accounting
+
+CI enforces:
+- Expanded APK contents (not just compressed APK file size).
+- A reserved model footprint for the current candidate ASR and TTS assets.
+- If actual model files are present in `android/app/build/runtime-models/`, their measured total replaces the planned reservation.
+- Strict failure at 300 MiB or above.
+
+The current candidate reservation is approximately 199 MB (142 MB ASR + 57 MB TTS). This is a planning estimate based on published rounded sizes, not a measured installed footprint. Native runtime libraries and the final APK are counted separately by CI.
+
+## Required head-unit benchmark
+
+Record Android version, ABI, RAM, CPU/chipset, available storage, and microphone routing. Then measure:
+- cold and warm startup;
+- recognition latency and real-time factor;
+- peak RAM and CPU for ASR and TTS;
+- Syrian colloquial word error rate in quiet and noisy cabin conditions;
+- spoken intelligibility through the vehicle speakers;
+- complete installed footprint.
+
+No performance or dialect-accuracy claims are made until these tests run on the actual Changan X5 Plus head unit.
 
 ## Current status
 
-This is an evidence-based evaluation shortlist and adapter contract, not a completed Android microphone/TTS integration. The target head unit specifications and real-world dialect benchmarks are still required.
+The JS orchestration, conversation manager, Android shell, and lifecycle memory bridge exist. Native ASR/TTS adapters are **not yet integrated**. The model shortlist and CI reservations are evaluation scaffolding, not a finished voice assistant.
