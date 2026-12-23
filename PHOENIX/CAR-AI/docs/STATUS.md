@@ -14,6 +14,8 @@ Implemented:
 - GitHub Actions workflow.
 - Voice personality and welcome specification.
 - Local greeting policy module and tests.
+- Local Syrian Arabic conversation manager with spoken replies, clarification, cancellation, and navigation confirmation proposals.
+- Conversation response tests.
 
 Not implemented:
 - Offline speech-to-text.
