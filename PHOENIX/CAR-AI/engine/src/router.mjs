@@ -97,7 +97,7 @@ export function routeIntent(input = "", context = {}) {
   if (contains(text, ["وطي الصوت", "خفض الصوت", "نزل الصوت"])) {
     return result(input, "media.volume", { direction: "down" }, 0.94);
   }
-  if (contains(text, ["كتم الصوت", "سكّت الصوت", "اسكت الموسيقى"])) {
+  if (contains(text, ["كتم الصوت", "سكّت الصوت", "سكت الموسيقى", "اسكت الموسيقى"])) {
     return result(input, "media.mute", { muted: true }, 0.94);
   }
   if (contains(text, ["رجع الصوت", "الغاء الكتم"])) {
