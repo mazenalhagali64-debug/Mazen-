@@ -19,15 +19,15 @@ Implemented:
 - Offline speech pipeline adapter contract and tests (native ASR/TTS engines not yet integrated).
 - Evidence-based Arabic ASR/TTS evaluation shortlist and head-unit benchmark plan.
 - Lazy-load runtime governor with one-inference-at-a-time policy, memory trimming, sleep/unload lifecycle, and tests.
-- Installed asset size-budget checker (measured byte sizes required).
-- Minimal native Android host shell with foreground/background and memory-pressure lifecycle bridge.
+- APK artifact size audit in CI, enforcing a strict under-300-MiB limit for generated APK outputs (this is not yet a full installed-footprint/model-assets audit).
+- Minimal native Android host shell with a concrete lifecycle memory bridge, lazy-runtime controller contract, and foreground/background/memory-pressure callbacks.
 - Android shell CI build job; production microphone, ASR/TTS, and vehicle integration remain excluded.
 
 Not implemented:
 - Offline speech-to-text production adapter.
 - Offline Arabic text-to-speech production adapter.
 - Android microphone and steering-wheel-key application.
-- Android lifecycle / memory-pressure integration.
+- Native ASR/TTS runtime implementation behind the lifecycle controller contract.
 - Trusted vehicle door event integration.
 - Real navigation handoff or vehicle control.
 - Vehicle capability verification.
@@ -48,8 +48,9 @@ GitHub Actions run **51399034042** completed with conclusion **success** for com
 
 ## Next steps
 
-1. Add native Android host lifecycle and memory callbacks.
-2. Connect real sherpa-onnx adapters behind the tested contracts.
-3. Measure the complete installed footprint and peak runtime RAM on the actual head unit.
-4. Benchmark Syrian Arabic accuracy, cold start, and response latency.
-5. Verify documented, authorized vehicle events without disturbing factory systems.
+1. Confirm the Android debug APK build and CI size audit.
+2. Verify sherpa-onnx Android ABI/API and exact model package sizes before adding any runtime dependency.
+3. Connect native ASR/TTS adapters behind the tested contracts without exceeding the complete installed-size budget.
+4. Measure the complete installed footprint and peak runtime RAM on the actual head unit.
+5. Benchmark Syrian Arabic accuracy, cold start, and response latency.
+6. Verify documented, authorized vehicle events without disturbing factory systems.
