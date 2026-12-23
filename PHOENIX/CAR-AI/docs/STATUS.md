@@ -20,6 +20,8 @@ Implemented:
 - Evidence-based Arabic ASR/TTS evaluation shortlist and head-unit benchmark plan.
 - Lazy-load runtime governor with one-inference-at-a-time policy, memory trimming, sleep/unload lifecycle, and tests.
 - Installed asset size-budget checker (measured byte sizes required).
+- Minimal native Android host shell with foreground/background and memory-pressure lifecycle bridge.
+- Android shell CI build job; production microphone, ASR/TTS, and vehicle integration remain excluded.
 
 Not implemented:
 - Offline speech-to-text production adapter.
