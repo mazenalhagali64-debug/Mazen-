@@ -1,0 +1,37 @@
+name: PHOENIX AI COUNCIL static checks
+on:
+  push:
+    branches:
+      - "ai-bridge/**"
+    paths:
+      - "PHOENIX/AI-COUNCIL/**"
+      - ".github/workflows/ai-council-static-check.yml"
+  pull_request:
+    paths:
+      - "PHOENIX/AI-COUNCIL/**"
+      - ".github/workflows/ai-council-static-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check PHOENIX/AI-COUNCIL/public/engine.js
+          node --check PHOENIX/AI-COUNCIL/public/app.js
+          node --check PHOENIX/AI-COUNCIL/public/sw.js
+      - name: Validate manifest
+        run: node -e "JSON.parse(require('fs').readFileSync('PHOENIX/AI-COUNCIL/public/manifest.webmanifest','utf8'))"
+      - name: Check required files
+        run: |
+          test -s PHOENIX/AI-COUNCIL/public/index.html
+          test -s PHOENIX/AI-COUNCIL/public/styles.css
+          test -s PHOENIX/AI-COUNCIL/public/engine.js
+          test -s PHOENIX/AI-COUNCIL/public/app.js
+          test -s PHOENIX/AI-COUNCIL/public/sw.js
