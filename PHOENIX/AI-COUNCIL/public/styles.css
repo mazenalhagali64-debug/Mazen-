@@ -6,3 +6,5 @@
 .assignmentResult{display:grid;gap:8px;margin:12px 0}.assignmentCard{display:grid;gap:5px;padding:12px;border:1px solid #29374b;border-radius:10px;background:#0d1521}.assignmentCard b{font-size:10px;color:#8fb7ff}.assignmentCard strong{font-size:12px;color:#e5edf8}.assignmentCard p{margin:0;color:#aab8ca;font-size:11px;line-height:1.7}.assignmentResult>.hint{font-size:10px;line-height:1.7}
 
 .workBoard{display:grid;gap:9px;margin-top:12px}.workCard{display:grid;gap:8px;padding:12px;border:1px solid #34445c;border-radius:11px;background:#0d1521}.workTop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}.workTop b{font-size:11px}.workTop small{font-size:9px;color:#8fb7ff}.workCard p{margin:0;color:#aab7ca;font-size:10px;line-height:1.7}.workCard .workAcceptance{color:#b9d9cc}.workCard select{max-width:180px;padding:7px 9px;min-height:36px;font-size:10px}
+
+.workCard textarea{width:100%;border:1px solid #34445c;background:#0b121d;color:var(--text);border-radius:10px;padding:10px;resize:vertical;font:inherit;font-size:10px;line-height:1.7}.workCard textarea:focus{outline:2px solid #aaa7ff55;border-color:var(--violet)}
