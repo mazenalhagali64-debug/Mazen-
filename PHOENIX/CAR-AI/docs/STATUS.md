@@ -4,42 +4,33 @@ Updated: 2026-12-23
 
 ## Current milestone
 
-Foundation committed on branch `car-ai/offline-foundation-v1`.
+Foundation committed on branch car-ai/offline-foundation-v1.
 
 Implemented:
 - Product vision and driver-domain map.
-- Safety and integration boundaries.
-- Read-only Android head-unit inventory helper.
-- Arabic/Syrian phrase normalizer.
-- Deterministic intent router prototype.
-- Intent/capability catalogue.
-- Node built-in test suite.
-- GitHub Actions workflow for catalogue validation, tests, and syntax checks.
+- Safety boundaries and read-only Android inventory helper.
+- Arabic/Syrian phrase normalizer and deterministic intent router prototype.
+- Intent/capability catalogue and Node tests.
+- GitHub Actions workflow.
+- Voice personality and welcome specification.
+- Local greeting policy module and tests.
 
-Not implemented yet:
-- Offline speech-to-text engine.
-- Android microphone/voice-key application.
-- Multi-intent conversation planner.
-- Persistent context and preference store.
-- Real navigation app handoff.
-- Any real vehicle adapter or control.
-- Vehicle-specific capability verification.
+Not implemented:
+- Offline speech-to-text.
+- Offline Arabic text-to-speech engine.
+- Android microphone and steering-wheel-key application.
+- Trusted vehicle door event integration.
+- Real navigation handoff or vehicle control.
+- Vehicle capability verification.
 
-## Verification record
+## Test evidence
 
-- GitHub Actions run for commit `631f2a8df978b30280ce9ecf22d283a2b4f7ac59`: 18 tests passed, 1 failed.
-- The failing case was the Syrian phrase `سكّت الموسيقى`; the normalizer removed the shadda while the phrase matcher expected a different spelling.
-- A fix was committed in `d5f2db4915543c676546850d83db81ecccae3ada`.
-- A subsequent documentation commit is `210b64b9e8bb6f635cfabaf69432e6e65aea8653`.
-- A passing rerun for the corrected commit has **not** been observed. Do not mark the test suite as passing yet.
-- Node syntax-check step was skipped in the failed run because the test step failed first.
-- No Claude review has been received. The review packet is prepared separately; creating it is not evidence of review.
+An initial Actions run reported 18 of 19 tests passing. The failed Syrian mute phrase was corrected in a later commit, but a passing rerun has not been observed. Do not claim tests are green.
 
-## Next engineering steps
+## Next steps
 
-1. Obtain a fresh Actions run for the current branch head and record the actual result.
-2. Expand dialect phrase tests and add ambiguity/false-activation cases.
-3. Add structured multi-intent parsing and explicit negation/exceptions.
-4. Benchmark offline ASR on the actual head unit.
-5. Collect read-only head-unit details and official capability documentation.
-6. Keep any future integration disabled until an authorized OEM interface and safety validation exist.
+1. Obtain a fresh passing Actions run.
+2. Expand dialect and ambiguity tests.
+3. Benchmark offline Arabic ASR and TTS on the actual head unit.
+4. Identify documented, authorized vehicle events and interfaces.
+5. Build the Android voice shell while preserving the factory assistant.
