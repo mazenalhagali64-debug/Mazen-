@@ -26,7 +26,7 @@ function apkUncompressedBytes(apkPath) {
   if (result.status !== 0) throw new Error(result.stderr || "unzip -l failed");
   let total = 0;
   for (const line of result.stdout.split(/\\r?\\n/)) {
-    const match = line.match(/^\\s*(\\d+)\\s+\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}\\s+/);
+    const match = line.match(/^\\s*(\\d+)\\s+\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}(?::\\d{2})?\\s+/);
     if (match) total += Number(match[1]);
   }
   return total;
