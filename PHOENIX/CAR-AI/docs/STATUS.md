@@ -16,6 +16,8 @@ Implemented:
 - Local greeting policy module and tests.
 - Local Syrian Arabic conversation manager with spoken replies, clarification, cancellation, and navigation confirmation proposals.
 - Conversation response tests.
+- Offline speech pipeline adapter contract and tests (native ASR/TTS engines not yet integrated).
+- Evidence-based Arabic ASR/TTS evaluation shortlist and head-unit benchmark plan.
 
 Not implemented:
 - Offline speech-to-text.
