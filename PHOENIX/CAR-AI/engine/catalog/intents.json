@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "product": "PHOENIX CAR AI",
+  "vehicleTarget": "Changan X5 Plus Android head unit",
+  "executionMode": "simulator_only",
+  "capabilityStatusValues": [
+    "unknown",
+    "simulated",
+    "read_only_verified",
+    "control_verified",
+    "blocked",
+    "not_tested"
+  ],
+  "domains": [
+    {
+      "id": "climate",
+      "label_ar": "المكيف والراحة",
+      "intents": [
+        "climate.warm",
+        "climate.cool",
+        "climate.set_temperature",
+        "climate.fan_adjust",
+        "climate.fan_off",
+        "climate.air_direction",
+        "climate.recirculation",
+        "climate.defog",
+        "climate.defrost",
+        "climate.status"
+      ],
+      "capability": "unknown"
+    },
+    {
+      "id": "windows_roof",
+      "label_ar": "الشبابيك والسقف",
+      "intents": [
+        "windows.set",
+        "windows.set_position",
+        "windows.clarify_target",
+        "roof.open_or_vent",
+        "roof.close",
+        "roof.set_tilt"
+      ],
+      "entities": [
+        "driver",
+        "front_passenger",
+        "rear_left",
+        "rear_right",
+        "all",
+        "unknown"
+      ],
+      "capability": "unknown"
+    },
+    {
+      "id": "media",
+      "label_ar": "الصوت والميديا",
+      "intents": [
+        "media.volume",
+        "media.mute",
+        "media.play",
+        "media.pause",
+        "media.next",
+        "media.previous",
+        "media.source",
+        "media.now_playing",
+        "media.radio_station"
+      ],
+      "capability": "unknown"
+    },
+    {
+      "id": "navigation",
+      "label_ar": "الملاحة والوجهات",
+      "intents": [
+        "navigation.destination",
+        "navigation.home",
+        "navigation.trip_status",
+        "navigation.current_location",
+        "navigation.alternate_route",
+        "navigation.avoid_road",
+        "navigation.cancel_route",
+        "places.nearest_fuel",
+        "places.nearest_parking",
+        "places.nearest_food",
+        "places.nearest_repair",
+        "places.nearest_medical"
+      ],
+      "capability": "unknown"
+    },
+    {
+      "id": "visibility_lighting",
+      "label_ar": "الرؤية والإضاءة",
+      "intents": [
+        "display.brightness_up",
+        "display.brightness_down",
+        "display.night_mode",
+        "cabin_lighting.set",
+        "climate.defog",
+        "climate.defrost"
+      ],
+      "capability": "unknown"
+    },
+    {
+      "id": "parking_awareness",
+      "label_ar": "المواقف والكاميرات",
+      "intents": [
+        "parking.camera_view_request",
+        "parking.sensor_status_explain"
+      ],
+      "capability": "unknown"
+    },
+    {
+      "id": "vehicle_information",
+      "label_ar": "معلومات السيارة",
+      "intents": [
+        "vehicle.range_status",
+        "vehicle.fuel_status",
+        "vehicle.tyre_warning",
+        "vehicle.door_status",
+        "vehicle.warning_explain",
+        "vehicle.service_reminder"
+      ],
+      "capability": "unknown"
+    },
+    {
+      "id": "trip_companion",
+      "label_ar": "مرافق الرحلة",
+      "intents": [
+        "trip.departure_checklist",
+        "trip.rest_reminder",
+        "trip.arrival_summary",
+        "preferences.load_profile",
+        "preferences.save_profile"
+      ],
+      "capability": "simulated"
+    },
+    {
+      "id": "conversation",
+      "label_ar": "المحادثة والتحكم بالصوت",
+      "intents": [
+        "conversation.cancel_pending",
+        "conversation.correction",
+        "conversation.clarify",
+        "conversation.repeat",
+        "conversation.follow_up",
+        "conversation.help"
+      ],
+      "capability": "simulated"
+    }
+  ],
+  "explicitly_out_of_scope": [
+    "steering_control",
+    "accelerator_control",
+    "brake_control",
+    "gear_selection",
+    "airbag_control",
+    "immobilizer_bypass",
+    "factory_interlock_bypass",
+    "hidden_privileged_vehicle_commands"
+  ]
+}
