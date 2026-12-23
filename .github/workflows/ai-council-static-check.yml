@@ -1,5 +1,11 @@
 name: PHOENIX AI COUNCIL static checks
 on:
+  push:
+    branches:
+      - "ai-bridge/**"
+    paths:
+      - "PHOENIX/AI-COUNCIL/**"
+      - ".github/workflows/ai-council-static-check.yml"
   pull_request:
     paths:
       - "PHOENIX/AI-COUNCIL/**"
