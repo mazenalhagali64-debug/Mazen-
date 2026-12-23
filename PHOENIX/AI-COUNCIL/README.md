@@ -65,3 +65,16 @@ PHOENIX's target workflow is documented in [COUNCIL-OPERATING-MODE.md](./COUNCIL
 **Current limitation:** this no-key browser edition does not automatically call Claude or ChatGPT, and it does not have access to their private website sessions. A generated prompt or review packet is a manual handoff, not proof that another model was consulted. The capability map reports only the tools and access available to the current operator; it does not inspect Claude account entitlements or private sessions. Automated delegation requires a real authorized provider integration; no passwords, session cookies, or private browser tokens should be collected.
 
 The council must report unavailable integrations and unrun tests honestly, keep repository changes on a branch, and avoid declaring completion until the applicable review and verification gates are satisfied.
+
+## Task orchestration engine
+
+The browser app now loads a separate `public/engine.js` module. It provides deterministic, keyword-based task classification, suggested responsibility cards, a simple next-stage helper, and a delivery-record completeness checklist. This is intentionally a transparent rules engine: it does not inspect provider accounts, discover model tools, call Claude, or execute work autonomously. The current connected GitHub operator may separately perform authorized repository work in its own session. The engine's checklist checks whether evidence fields are populated, not whether the evidence is true or sufficient.
+
+Development checks should include:
+
+```sh
+node --check public/engine.js
+node --check public/app.js
+node --check public/sw.js
+python -m json.tool public/manifest.webmanifest >/dev/null
+```
