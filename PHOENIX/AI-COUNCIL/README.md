@@ -88,3 +88,8 @@ The task board can create four local work packages: scope and acceptance criteri
 ## Evidence-based delivery gate
 
 Each work package now has a manually recorded evidence field. The delivery gate requires every generated package to be marked done and to contain a non-empty evidence note of at least 12 characters, alongside the plan, review record, verification notes, and risk record. The exported report includes the gate outcome and each package evidence note. This is a completeness check only: the app does not independently verify screenshots, commit URLs, test logs, reviewer identity, or whether a stated test truly passed. Never treat a typed evidence note as proof without checking its source.
+
+
+## Local lessons memory
+
+Users can record a lesson learned on a task. Lessons are stored only in the browser localStorage, included in the existing JSON backup, and surfaced in future prompt context when simple keyword overlap suggests relevance. Up to three matching lessons are suggested. This is transparent heuristic retrieval, not model training or automatic inference; users should verify that a past lesson applies before relying on it. Deleting a task deletes its lesson. No lesson is sent to a provider unless the user copies a prompt containing it.
