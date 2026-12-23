@@ -1,0 +1,38 @@
+name: PHOENIX CAR AI tests
+
+on:
+  push:
+    branches:
+      - car-ai/offline-foundation-v1
+    paths:
+      - "PHOENIX/CAR-AI/**"
+      - ".github/workflows/car-ai-tests.yml"
+  pull_request:
+    paths:
+      - "PHOENIX/CAR-AI/**"
+      - ".github/workflows/car-ai-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate catalogue JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('PHOENIX/CAR-AI/engine/catalog/intents.json', 'utf8'))"
+      - name: Run offline intent tests
+        working-directory: PHOENIX/CAR-AI/engine
+        run: node --test
+      - name: Syntax-check engine
+        run: |
+          node --check PHOENIX/CAR-AI/engine/src/normalizer.mjs
+          node --check PHOENIX/CAR-AI/engine/src/router.mjs
+          node --check PHOENIX/CAR-AI/engine/src/cli.mjs
