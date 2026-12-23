@@ -4,7 +4,7 @@ Updated: 2026-12-23
 
 ## Current milestone
 
-Foundation committed on branch car-ai/offline-foundation-v1.
+Foundation committed on branch `car-ai/offline-foundation-v1`.
 
 Implemented:
 - Product vision and driver-domain map.
@@ -18,23 +18,36 @@ Implemented:
 - Conversation response tests.
 - Offline speech pipeline adapter contract and tests (native ASR/TTS engines not yet integrated).
 - Evidence-based Arabic ASR/TTS evaluation shortlist and head-unit benchmark plan.
+- Lazy-load runtime governor with one-inference-at-a-time policy, memory trimming, sleep/unload lifecycle, and tests.
+- Installed asset size-budget checker (measured byte sizes required).
 
 Not implemented:
-- Offline speech-to-text.
-- Offline Arabic text-to-speech engine.
+- Offline speech-to-text production adapter.
+- Offline Arabic text-to-speech production adapter.
 - Android microphone and steering-wheel-key application.
+- Android lifecycle / memory-pressure integration.
 - Trusted vehicle door event integration.
 - Real navigation handoff or vehicle control.
 - Vehicle capability verification.
+- Release APK and measured installed-size / RAM benchmarks.
 
 ## Test evidence
 
-An initial Actions run reported 18 of 19 tests passing. The failed Syrian mute phrase was corrected in a later commit, but a passing rerun has not been observed. Do not claim tests are green.
+GitHub Actions run 51397905513 completed with conclusion **success** for commit 644f814bf115fe10c53afa5799a878224467fda3. This verifies the code and tests present at that commit. The resource-governor additions in the current commit will trigger a new run and are not yet verified by CI.
+
+## Resource policy
+
+- Hard installed-size limit: less than 300 MiB including mandatory model assets.
+- Keep the deterministic core lightweight; no always-running general-purpose LLM.
+- Load ASR and TTS only on demand.
+- Run one inference task at a time.
+- Unload TTS first, then ASR, on memory pressure or sleep.
+- Do not claim RAM or latency figures until measured on the actual head unit.
 
 ## Next steps
 
-1. Obtain a fresh passing Actions run.
-2. Expand dialect and ambiguity tests.
-3. Benchmark offline Arabic ASR and TTS on the actual head unit.
-4. Identify documented, authorized vehicle events and interfaces.
-5. Build the Android voice shell while preserving the factory assistant.
+1. Add native Android host lifecycle and memory callbacks.
+2. Connect real sherpa-onnx adapters behind the tested contracts.
+3. Measure the complete installed footprint and peak runtime RAM on the actual head unit.
+4. Benchmark Syrian Arabic accuracy, cold start, and response latency.
+5. Verify documented, authorized vehicle events without disturbing factory systems.
