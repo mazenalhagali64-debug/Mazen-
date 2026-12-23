@@ -48,6 +48,11 @@ for (const apk of apkFiles) {
   console.log(`APK ${relative(process.cwd(), apk)}: ${compressed} compressed bytes; ${expanded} uncompressed bytes`);
 }
 
+if (apkExpandedBytes <= 0) {
+  console.error("SIZE AUDIT FAILED: could not read expanded APK contents; refusing a false pass.");
+  process.exit(1);
+}
+
 const plannedBytes = budget.plannedModelAssets
   .filter(asset => asset.status === "candidate" || asset.status === "selected")
   .reduce((sum, asset) => sum + asset.bytes, 0);
