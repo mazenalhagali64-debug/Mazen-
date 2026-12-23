@@ -10,6 +10,8 @@ The no-key edition coordinates two consumer AI websites through a transparent hu
 3. Paste each model's answer back into the council.
 4. Generate a cross-review prompt so one model can critique both answers.
 5. Generate a final-plan prompt, review the result, approve it, and export a Markdown report.
+6. Generate a dedicated independent-review packet for Claude, then paste Claude's actual response into the review record.
+7. Record verification evidence and unresolved risks before exporting the delivery report.
 
 A normal ChatGPT or Claude website login does not grant API access. The app does not scrape private sessions, automate browser accounts, collect passwords, or pretend to call models in the background.
 
@@ -21,6 +23,10 @@ A normal ChatGPT or Claude website login does not grant API access. The app does
 - Copy-ready prompts for independent proposals, peer review, and final planning.
 - Export/import JSON backups and export Markdown task reports.
 - Human approval marker before a plan is considered approved.
+- Capability map that distinguishes the connected GitHub operator from Claude's manual review role.
+- Portable Claude review packet generated from the current task, responses, and plan.
+- Review evidence gate for independent review, test evidence, and unresolved risks.
+- Markdown delivery report that explicitly distinguishes missing evidence from successful checks.
 - No analytics, trackers, external fonts, or third-party JavaScript dependencies.
 
 ## Privacy and limitations
@@ -56,6 +62,6 @@ MIT. See LICENSE.
 
 PHOENIX's target workflow is documented in [COUNCIL-OPERATING-MODE.md](./COUNCIL-OPERATING-MODE.md). It defines capability discovery, task delegation, repository implementation, independent review, verification gates, and evidence-based delivery.
 
-**Current limitation:** this no-key browser edition does not automatically call Claude or ChatGPT, and it does not have access to their private website sessions. A generated prompt is a manual handoff, not proof that another model was consulted. Automated delegation requires a real authorized provider integration; no passwords, session cookies, or private browser tokens should be collected.
+**Current limitation:** this no-key browser edition does not automatically call Claude or ChatGPT, and it does not have access to their private website sessions. A generated prompt or review packet is a manual handoff, not proof that another model was consulted. The capability map reports only the tools and access available to the current operator; it does not inspect Claude account entitlements or private sessions. Automated delegation requires a real authorized provider integration; no passwords, session cookies, or private browser tokens should be collected.
 
 The council must report unavailable integrations and unrun tests honestly, keep repository changes on a branch, and avoid declaring completion until the applicable review and verification gates are satisfied.
