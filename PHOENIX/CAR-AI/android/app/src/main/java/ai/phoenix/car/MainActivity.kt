@@ -1,16 +1,21 @@
 package ai.phoenix.car
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var deviceDetails: TextView
+    private var latestDeviceProfileText: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,8 +42,30 @@ class MainActivity : Activity() {
         val inspectButton = Button(this).apply {
             text = "فحص توافق الجهاز"
             setOnClickListener {
-                deviceDetails.text = DeviceProfileReader.read(this@MainActivity).toDisplayText()
+                latestDeviceProfileText =
+                    DeviceProfileReader.read(this@MainActivity).toDisplayText()
+                deviceDetails.text = latestDeviceProfileText
                 deviceDetails.visibility = TextView.VISIBLE
+                copyButton.visibility = Button.VISIBLE
+                status.text = "اكتمل الفحص محلياً. انسخ النتيجة وأرسلها لتحديد نسخة محرك الصوت المناسبة."
+            }
+        }
+
+        val copyButton = Button(this).apply {
+            text = "نسخ معلومات الجهاز"
+            visibility = Button.GONE
+            setOnClickListener {
+                if (latestDeviceProfileText.isNotBlank()) {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(
+                        ClipData.newPlainText("Phoenix device profile", latestDeviceProfileText)
+                    )
+                    Toast.makeText(
+                        this@MainActivity,
+                        "تم نسخ معلومات الجهاز",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
 
@@ -52,6 +79,7 @@ class MainActivity : Activity() {
         content.addView(title)
         content.addView(status)
         content.addView(inspectButton)
+        content.addView(copyButton)
         content.addView(deviceDetails)
 
         setContentView(ScrollView(this).apply { addView(content) })
