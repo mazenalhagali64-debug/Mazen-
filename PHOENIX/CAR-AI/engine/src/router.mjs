@@ -77,7 +77,7 @@ export function routeIntent(input = "", context = {}) {
 
   const asciiDigits = text.replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
   const temperatureMatch = asciiDigits.match(/(?:خلي|ظبط|اضبط|حط|ثبت)\s+(?:المكيف\s+على\s+)?(?:درجة\s+الحرارة\s+|الحرارة\s+)?(?:على\s+)?(\d{2})(?:\s*(?:درجة|مئوية))?/)
-    ?? asciiDigits.match(/(?:درجة الحرارة|حرارة المكيف|المكيف على)\s*(?:على\s*)?(\d{2})/);
+    ?? asciiDigits.match(/(?:درجة الحرارة|حرارة المكيف|المكيف (?:على|علي))\s*(?:على\s*)?(\d{2})/);
   if (temperatureMatch) {
     const celsius = Number(temperatureMatch[1]);
     if (celsius >= 16 && celsius <= 30) {
