@@ -35,7 +35,7 @@ Both jobs passed:
 - The previous Kotlin `copyButton` unresolved-reference error is fixed; the Android build now succeeds.
 
 Measured size audit:
-- Debug APK artifact ZIP size: **813,311 bytes**. (The APK's compressed and expanded internal sizes are separately reported below.)
+- Debug APK compressed size: **820,317 bytes** (measured in the prior size-audit run); artifact ZIP size: **813,311 bytes**.
 - Expanded APK contents: **2,383,917 bytes**.
 - Planned model reservation: **199,000,000 bytes** (Moonshine Arabic ASR candidate 142,000,000 + Nabra Arabic MSA TTS candidate 57,000,000).
 - Downloaded model files in CI: **0 bytes**.
