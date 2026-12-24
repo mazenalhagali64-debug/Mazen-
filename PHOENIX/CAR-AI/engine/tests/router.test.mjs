@@ -1,5 +1,3 @@
-[Reading 171 lines from start (total: 171 lines, 0 remaining)]
-
 import test from "node:test";
 import assert from "node:assert/strict";
 import { routeIntent } from "../src/router.mjs";
@@ -171,3 +169,4 @@ for (const [phrase, expectedIntent, expectedEnabled] of climateCases) {
     assert.equal(actual.execution, "proposal_only");
   });
 }
+
