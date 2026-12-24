@@ -8,7 +8,7 @@ Foundation and minimal Android host shell are committed on `car-ai/offline-found
 
 Implemented:
 - Product vision, driver-domain map, safety boundaries, and read-only Android inventory helper.
-- Arabic/Syrian phrase normalizer, deterministic intent router prototype, intent catalogue, and Node tests.
+- Arabic/Syrian phrase normalizer, deterministic intent router prototype, intent catalogue, and Node tests. Recent climate coverage includes fan-off, air recirculation, outside-air intake, climate status, and defrost phrases.
 - Local conversation manager for greetings, thanks, farewells, clarification, cancellation, correction, and navigation confirmation proposals.
 - Welcome coordinator for trusted driver-door, head-unit-start, and steering-wheel voice-key events; no direct sensor integration yet.
 - Offline speech pipeline orchestration contract and tests. This is not a production ASR/TTS implementation.
@@ -27,15 +27,15 @@ Not implemented:
 
 ## Latest verified CI evidence (2026-12-24)
 
-Workflow run **51413585800** for commit `a2ca5300ed5c3ee42658c5ed46b7df63b6b4dcc6` completed successfully.
+Workflow run **51570081561** for commit `605837c7fe725eac963fa1be8192ded7425201ed` completed successfully.
 
 Both jobs passed:
-- `engine-tests`: catalogue validation, offline intent tests, and engine syntax checks.
+- `engine-tests`: catalogue validation, offline intent tests (46 passing locally on the connected Linux Mint laptop), and engine syntax checks.
 - `android-shell-build`: Android SDK setup, Gradle debug build, expanded APK size audit, and debug APK artifact upload.
 - The previous Kotlin `copyButton` unresolved-reference error is fixed; the Android build now succeeds.
 
 Measured size audit:
-- Debug APK compressed size: **820,317 bytes**.
+- Debug APK artifact ZIP size: **813,311 bytes**. (The APK's compressed and expanded internal sizes are separately reported below.)
 - Expanded APK contents: **2,383,917 bytes**.
 - Planned model reservation: **199,000,000 bytes** (Moonshine Arabic ASR candidate 142,000,000 + Nabra Arabic MSA TTS candidate 57,000,000).
 - Downloaded model files in CI: **0 bytes**.
@@ -46,10 +46,10 @@ The audit is a budget gate using expanded APK contents plus the larger of planne
 
 Debug artifact:
 - Name: `phoenix-car-ai-debug-apk`
-- Artifact ID: `17696836721`
-- Uploaded successfully; expires **2026-12-30 19:02 UTC**.
-- Workflow: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51413585800
-- Artifact download: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51413585800/artifacts/17696836721
+- Artifact ID: `17759914763`
+- Uploaded successfully; expires **2026-12-31 10:56 UTC**.
+- Workflow: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51570081561
+- Artifact download: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51570081561/artifacts/17759914763
 
 ## Speech model decision
 
