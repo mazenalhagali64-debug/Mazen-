@@ -1,3 +1,5 @@
+[Reading 85 lines from start (total: 85 lines, 0 remaining)]
+
 import { normalizeArabic } from "./normalizer.mjs";
 import { routeIntent } from "./router.mjs";
 
@@ -44,6 +46,9 @@ function spokenForRoute(route) {
   if (intent.startsWith("media.")) return "تمام، فهمت طلبك للموسيقى والصوت.";
   if (intent.startsWith("roof.")) return "فهمت طلبك للسقف الزجاجي. لازم نتأكد من حالة السيارة ودعم الوظيفة أولاً.";
   if (intent.startsWith("display.")) return "تمام، طلب تعديل إضاءة الشاشة. التنفيذ مرتبط بإعدادات الشاشة المتاحة.";
+  if (intent === "vehicle.door_status") return "بقدر أتأكد من الأبواب إذا السيارة بتوفر حالة موثوقة لكل باب. ما رح أفترض إنها مسكرة بدون قراءة البيانات.";
+  if (intent === "vehicle.tyre_warning") return "بفحص ضغط الإطارات إذا نظام السيارة بيعرض قراءات موثوقة. إذا ما في بيانات، بخبرك بدل ما أخمّن.";
+  if (intent === "vehicle.lighting_status") return "بقدر أراجع حالة الأنوار إذا كانت بياناتها متاحة من واجهة السيارة.";
   if (intent === "vehicle.warning_explain") return "خليني أقرأ التحذير من الشاشة أو من بيانات السيارة الموثوقة قبل ما أفسّره.";
   if (intent === "vehicle.range_status") return "بقدر أعطيك المدى إذا كانت بيانات الوقود متاحة من مصدر موثوق.";
   if (intent.startsWith("places.")) return "بساعدك تلاقي المكان إذا كانت بيانات الموقع والخرائط متاحة.";
