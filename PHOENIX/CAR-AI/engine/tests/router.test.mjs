@@ -121,6 +121,19 @@ test("maps airflow to windshield", () => {
   assert.equal(routeIntent("وجه الهوا على الزجاج").entities.direction, "windshield");
 });
 
+test("requests air conditioning on", () => {
+  const actual = routeIntent("شغل المكيف");
+  assert.equal(actual.intent, "climate.ac_power");
+  assert.equal(actual.entities.enabled, true);
+  assert.equal(actual.execution, "proposal_only");
+});
+
+test("requests air conditioning off", () => {
+  const actual = routeIntent("طفي المكيف");
+  assert.equal(actual.intent, "climate.ac_power");
+  assert.equal(actual.entities.enabled, false);
+});
+
 const climateCases = [
   ["طفي المروحة", "climate.fan_off"],
   ["شغل تدوير الهوا", "climate.recirculation", true],
