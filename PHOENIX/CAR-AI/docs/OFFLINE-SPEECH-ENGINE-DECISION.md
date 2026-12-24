@@ -93,3 +93,16 @@ No performance or dialect-accuracy claims are made until these tests run on the 
 ## Current status
 
 The JS orchestration, conversation manager, Android shell, and lifecycle memory bridge exist. Native ASR/TTS adapters are **not yet integrated**. These candidates are evaluation choices, not a finished voice assistant.
+
+
+## Commercial on-device candidate — Munsit Edge (not integrated)
+
+CNTXT AI publicly announced Munsit Edge on 13 May 2026 as an on-device Arabic speech-to-text product with native SDKs for Android and other platforms, intended to run without a network connection. Its public announcement describes support for major dialect groups including Levantine, but does not publish a downloadable Android SDK, binary, API reference, supported ABI matrix, model footprint, or Android 9 compatibility statement. Those details must be confirmed from the vendor package before integration.
+
+The current Munsit service terms describe on-premises deployment as subject to an Order Form and additional licensing terms. The terms also state that air-gapped/no-egress operation requires the Order Form to specify it and the vendor to provide an offline licensing/update mechanism. This means a generic cloud API key is not sufficient for this project's offline requirement, and the proprietary model must not be copied or bundled without an explicit license covering the target head unit and distribution model.
+
+**Decision:** keep Munsit Edge as the preferred vendor evaluation path, but do not claim it is integrated or available. Integration is blocked until an authorized Android SDK package, technical documentation, written offline/no-egress entitlement, target-device compatibility, and exact asset/runtime sizes are supplied. Do not add microphone permission or enable press-to-talk until that package is integrated and tested. If authorized SDK access is not available, continue evaluating the open-source Moonshine Arabic + Tiny-Voca Levantine route as a separate fallback, with Syrian dialect accuracy and complete front-end licensing still unverified.
+
+Vendor references:
+- https://www.zawya.com/en/press-release/companies-news/cntxt-ai-introduces-munsit-edge-342883
+- https://www.munsit.com/terms-and-conditions-munsit
