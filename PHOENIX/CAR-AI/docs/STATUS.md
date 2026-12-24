@@ -76,3 +76,12 @@ The successful CI result confirms the current shell builds and the configured ha
 ## Current blocker
 
 The exact head-unit profile has not yet been collected. Until that is available, selecting an ABI or bundling native speech libraries would be guesswork and could waste the size budget or make the APK incompatible.
+
+
+## Changan X5 Plus OEM compatibility assessment
+
+A source-backed compatibility assessment was added at `docs/CHANGAN-X5-PLUS-COMPATIBILITY.md`. Changan's public X5 Plus specifications list factory phone connectivity and, on selected trims, Huawei HiCar / ICCOA Carlink. Changan also has a Connect X developer portal with SDK/API resources, but public material reviewed does not confirm that this X5 Plus head unit is an eligible Connect X target or expose an authorized X5 Plus vehicle-control SDK. Therefore no proprietary SDK or undocumented vehicle interface has been bundled. The assessment records the phone-projection route separately from unverified native APK installation and vehicle APIs.
+
+## Current blocker
+
+The exact X5 Plus generation/trim, market, head-unit software build, and read-only device profile have not yet been confirmed. Changan must also confirm Connect X eligibility and provide the matching licensed SDK package before proprietary integration. Until then, selecting native SDK artifacts or vehicle APIs would be guesswork and could make the APK incompatible. The Android shell remains separate and factory functions are preserved.
