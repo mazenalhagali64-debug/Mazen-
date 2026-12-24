@@ -40,6 +40,7 @@ jobs:
           node --check PHOENIX/CAR-AI/engine/src/runtime-governor.mjs
           node --check PHOENIX/CAR-AI/engine/src/welcome.mjs
           node --check PHOENIX/CAR-AI/engine/src/cli.mjs
+          node --check PHOENIX/CAR-AI/tools/size-audit.mjs
 
   android-shell-build:
     runs-on: ubuntu-latest
@@ -64,7 +65,7 @@ jobs:
       - name: Build debug APK
         working-directory: PHOENIX/CAR-AI/android
         run: gradle assembleDebug
-      - name: Enforce 300 MiB APK budget
+      - name: Measure APK and model footprint
         working-directory: PHOENIX/CAR-AI/android
         run: node ../tools/size-audit.mjs
       - name: Upload debug APK
