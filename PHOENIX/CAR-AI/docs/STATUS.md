@@ -8,7 +8,7 @@ Foundation and minimal Android host shell are committed on `car-ai/offline-found
 
 Implemented:
 - Product vision, driver-domain map, safety boundaries, and read-only Android inventory helper.
-- Arabic/Syrian phrase normalizer, deterministic intent router prototype, intent catalogue, and Node tests. Recent climate coverage includes fan-off, air recirculation, outside-air intake, climate status, and defrost phrases.
+- Arabic/Syrian phrase normalizer, deterministic intent router prototype, intent catalogue, and Node tests. Recent climate coverage includes fan-off, air recirculation, outside-air intake, climate status, defrost, and numeric temperature requests using Arabic or Western digits. The local engine suite now has 49 passing tests.
 - Local conversation manager for greetings, thanks, farewells, clarification, cancellation, correction, and navigation confirmation proposals.
 - Welcome coordinator for trusted driver-door, head-unit-start, and steering-wheel voice-key events; no direct sensor integration yet.
 - Offline speech pipeline orchestration contract and tests. This is not a production ASR/TTS implementation.
@@ -27,7 +27,7 @@ Not implemented:
 
 ## Latest verified CI evidence (2026-12-24)
 
-Workflow run **51570081561** for commit `605837c7fe725eac963fa1be8192ded7425201ed` completed successfully.
+Workflow run **51570081561** for commit `605837c7fe725eac963fa1be8192ded7425201ed` completed successfully. A later engine-only validation for the temperature-intent changes also passed in workflow run **51570760961**; its Android build was still running when this status was updated.
 
 Both jobs passed:
 - `engine-tests`: catalogue validation, offline intent tests (46 passing locally on the connected Linux Mint laptop), and engine syntax checks.
