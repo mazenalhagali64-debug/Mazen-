@@ -1,6 +1,6 @@
 # PHOENIX CAR AI — Status
 
-Updated: 2026-12-24
+Updated: 2026-12-24 (latest execution-gate update)
 
 ## Current milestone
 
@@ -11,7 +11,8 @@ Implemented:
 - Arabic/Syrian phrase normalizer, deterministic intent router, intent catalogue, and offline tests. Coverage includes windows, climate (fan, recirculation, outside-air intake, defrost, temperature), media source and now-playing requests, radio station names, and read-only vehicle-status request intents for doors, tyre pressure, and lighting.
 - Local conversation manager for greetings, thanks, farewells, clarification, cancellation, correction, and navigation confirmation proposals.
 - Welcome coordinator for trusted driver-door, head-unit-start, and steering-wheel voice-key events; no direct sensor integration yet.
-- Offline speech pipeline orchestration contract and tests. This is not a production ASR/TTS implementation.
+- Offline speech pipeline orchestration contract and tests, including awaited asynchronous conversation responses. This is not a production ASR/TTS implementation.
+- Allow-listed vehicle command executor contract with explicit OEM authorization, `control_verified` capability gating, adapter identity matching, and post-command read-back verification. Unit tests cover rejected, unsupported, failed, and unverified commands. This is an execution safety boundary only; no real Changan adapter is connected.
 - Lazy runtime governor contract: one inference at a time, load on demand, memory trimming and sleep/unload policy.
 - Minimal native Android shell, local device compatibility diagnostics, device-profile copy button, and Android lifecycle memory bridge.
 - CI Android debug build, expanded APK measurement, planned model/runtime reservation, 128 MiB safety reserve, and debug APK artifact upload.
@@ -22,26 +23,19 @@ Not implemented:
 - Native sherpa-onnx runtime integration.
 - Always-listening wake word.
 - Trusted vehicle door event integration.
-- Authorized vehicle controls or real navigation handoff.
+- Connected/authorized Changan vehicle-control adapter or real navigation handoff. The executor is currently adapter-ready only.
 - Release APK and measured runtime RAM/latency/installed footprint on the target head unit.
 
 ## Latest verified CI evidence (2026-12-24)
 
-Workflow run **51610935200** for commit `2c03b60359138d60d008a48c2fdcf08df33f32a5` completed successfully:
-- `engine-tests`: success.
+Workflow run **51617951959** for the execution-gate tests completed successfully:
+- `engine-tests`: success, including the new vehicle-executor tests.
 - `android-shell-build`: success, including debug APK build and hard size audit.
 - Debug APK artifact uploaded successfully.
 
-Run: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51610935200
+Run: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51617951959
 
-Artifact:
-- Name: `phoenix-car-ai-debug-apk`
-- Artifact ID: `17778582469`
-- Compressed artifact ZIP: **816,731 bytes**.
-- Expires: **2026-12-31**.
-- The artifact is the minimal Android host shell, not a production voice assistant.
-
-The successful CI result confirms the current shell builds and the configured hard-budget audit passes. It does not prove a final installed footprint or runtime performance on the Changan head unit.
+The verified scope is still the Android shell and local engine contracts. It does not establish a working OEM vehicle adapter, microphone/ASR/TTS integration, or control of the physical car.
 
 ## Speech engine evaluation
 
