@@ -142,6 +142,26 @@ export function routeIntent(input = "", context = {}) {
     return result(input, "media.pause", {}, 0.9);
   }
 
+  const stationMatch = text.match(/(?:حط|شغل|حول علي|حول على) (?:اذاعة|محطة) (.+)$/);
+  if (stationMatch) {
+    return result(input, "media.radio_station", { stationName: stationMatch[1].trim() }, 0.88);
+  }
+  if (contains(text, ["شو عم يشتغل", "شو الاغنية", "شو اسم الاغنية", "المقطع الحالي", "شو شغال"])) {
+    return result(input, "media.now_playing", {}, 0.9);
+  }
+  if (contains(text, ["حول على بلوتوث", "شغل البلوتوث", "مصدر الصوت بلوتوث"])) {
+    return result(input, "media.source", { source: "bluetooth" }, 0.9);
+  }
+  if (contains(text, ["حول على الراديو", "شغل الراديو", "مصدر الصوت راديو"])) {
+    return result(input, "media.source", { source: "radio" }, 0.9);
+  }
+  if (contains(text, ["حول على usb", "شغل usb", "مصدر الصوت usb"])) {
+    return result(input, "media.source", { source: "usb" }, 0.88);
+  }
+  if (contains(text, ["حول على aux", "شغل aux", "مصدر الصوت aux"])) {
+    return result(input, "media.source", { source: "aux" }, 0.88);
+  }
+
   const navigation = parseNavigation(text, input);
   if (navigation) return navigation;
   if (contains(text, ["قديش باقي", "كم باقي", "امتى نوصل", "قديش للوجهة"])) {
