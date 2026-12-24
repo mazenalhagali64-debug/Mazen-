@@ -71,6 +71,30 @@ test("asks for clarification when temperature is outside the supported request r
   assert.equal(actual.entities.needsClarification, true);
 });
 
+test("understands a now-playing question", () => {
+  const actual = routeIntent("شو عم يشتغل");
+  assert.equal(actual.intent, "media.now_playing");
+  assert.equal(actual.execution, "proposal_only");
+});
+
+test("selects Bluetooth as the requested media source", () => {
+  const actual = routeIntent("حول على بلوتوث");
+  assert.equal(actual.intent, "media.source");
+  assert.equal(actual.entities.source, "bluetooth");
+});
+
+test("selects radio as the requested media source", () => {
+  const actual = routeIntent("شغل الراديو");
+  assert.equal(actual.intent, "media.source");
+  assert.equal(actual.entities.source, "radio");
+});
+
+test("extracts a requested radio station name", () => {
+  const actual = routeIntent("حط اذاعة شام اف ام");
+  assert.equal(actual.intent, "media.radio_station");
+  assert.equal(actual.entities.stationName, "شام اف ام");
+});
+
 const climateCases = [
   ["طفي المروحة", "climate.fan_off"],
   ["شغل تدوير الهوا", "climate.recirculation", true],
