@@ -1,7 +1,7 @@
 {
   "target_bytes": 1073741824,
-  "target_policy": "advisory_until_head_unit_profile_is_measured",
-  "unit_note": "Published model sizes are rounded estimates. CI reports footprint and warns above the provisional 1 GiB target; this is not a hard acceptance limit.",
+  "target_policy": "hard_maximum",
+  "unit_note": "The complete expanded APK plus all mandatory installed model assets must never exceed 1 GiB. Published model sizes are estimates; actual downloaded files and expanded APK contents are measured in CI.",
   "plannedModelAssets": [
     {
       "id": "moonshine-base-ar-quantized-2026-02-27",

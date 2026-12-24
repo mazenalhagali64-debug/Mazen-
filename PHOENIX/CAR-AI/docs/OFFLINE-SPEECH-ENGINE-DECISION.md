@@ -2,11 +2,11 @@
 
 Updated: 2026-12-24
 
-## Decision after relaxing the 300 MiB limit
+## Non-negotiable storage ceiling
 
-The former 300 MiB ceiling is no longer a hard requirement. Do not select a weak model solely to fit that number. The current planning target is around 1 GiB for the complete installed assistant, but it is advisory until the actual Changan X5 Plus head-unit profile is measured. A larger package is acceptable only when its quality benefit is demonstrated and the head unit has enough storage and RAM.
+The complete installed assistant must stay **at or below 1 GiB (1,073,741,824 bytes)**. This includes expanded APK contents, native runtime libraries, and all mandatory model, tokenizer, and front-end assets. CI rejects any plan or measured installation above this limit. Keep a safety margin.
 
-Storage size and runtime RAM are separate constraints. The head unit's CPU, ABI, RAM, thermal behavior, and microphone routing must be measured before choosing the final ASR model or loading policy.
+Do not choose a poor model merely to stay under the old 300 MiB limit, but do not exceed 1 GiB. Use one selected ASR and one selected TTS model; optional alternatives are not all installed together.
 
 ## ASR candidate — retain for evaluation, not final selection
 
@@ -16,7 +16,6 @@ Storage size and runtime RAM are separate constraints. The head unit's CPU, ABI,
 - Files include a 109 MB merged decoder, a 31.3 MB encoder, and a 549 kB token file.
 - It is an Arabic candidate, not proof of Syrian dialect accuracy.
 - Must be benchmarked against Syrian colloquial phrases and realistic cabin noise.
-- Keep a Whisper-family Arabic-dialectal candidate in the comparison if it can be exported to a supported mobile runtime with a practical memory footprint.
 
 Source: https://huggingface.co/csukuangfj2/sherpa-onnx-moonshine-base-ar-quantized-2026-02-27
 
@@ -24,14 +23,13 @@ Source: https://huggingface.co/csukuangfj2/sherpa-onnx-moonshine-base-ar-quantiz
 
 **tiny-voca-neural-levantine-code-switching**
 
-- The model card identifies Syrian, Lebanese, Jordanian, and Palestinian Arabic support, with two voices.
-- The complete neural acoustic/vocoder ONNX graph is reported as 27.5 MB; this is not the complete application footprint.
-- The ONNX path does not require PyTorch. Its front end uses CATT and Levantine pronunciation rules.
-- The model card reports about 120× real time on one CPU thread for the ONNX path.
-- Its training used 73 hours of synthetic speech; training data is not published.
-- The dialect is Levantine mix, not a guarantee of a single Syrian city accent. Rare words may be mis-vowelled, and pauses may be longer than natural speech.
-- Apache-2.0 applies to the model/code; bundled eSpeak NG data is GPL-3.0. Avoid bundling that data unless its use and distribution obligations are reviewed.
-- Test both lv_male and lv_female voices with natural Syrian driving phrases before selecting a default.
+- Model card identifies Syrian, Lebanese, Jordanian, and Palestinian Arabic support, with two voices.
+- Neural acoustic/vocoder ONNX graph is reported as 27.5 MB; this is not the complete application footprint.
+- ONNX path does not require PyTorch. Its front end uses CATT and Levantine pronunciation rules.
+- Model card reports about 120× real time on one CPU thread for the ONNX path.
+- Training used synthetic speech; training data is not published.
+- The dialect is Levantine mix, not a guarantee of one specific Syrian city accent. Test the voice before selecting it.
+- Review bundled eSpeak NG data license obligations before distribution.
 
 Source: https://huggingface.co/oddadmix/tiny-voca-neural-levantine-code-switching
 
@@ -40,19 +38,18 @@ Source: https://huggingface.co/oddadmix/tiny-voca-neural-levantine-code-switchin
 **Replica Harf SY**
 
 - Explicit Syrian/Levantine specialization.
-- Published total model size is approximately 3.22 GB.
-- Published benchmark hardware reports 3.60 GiB peak process RAM and recommends 8 GiB RAM.
-- The published license is non-commercial.
-- Do not integrate into the car app unless device resources, license, and a genuinely useful quality advantage are independently established.
+- Published total model size is approximately 3.22 GB and benchmark memory is high.
+- Published license is non-commercial.
+- Excluded because it alone exceeds the hard 1 GiB installation ceiling.
 
 Source: https://huggingface.co/tokenaii/Replica-Harf-SY
 
 ## Runtime architecture
 
-- Keep the deterministic intent, dialogue, context, and safety core lightweight.
-- Use sherpa-onnx as the first ASR runtime candidate; evaluate ONNX Runtime Android for the standalone Tiny-Voca TTS graph and its CATT front end.
+- Keep deterministic intent, dialogue, context, and safety core lightweight.
+- Use sherpa-onnx as the first ASR runtime candidate; evaluate ONNX Runtime Android for Tiny-Voca TTS and its CATT front end.
 - Do not add a native dependency until ABI packaging, license, API, and APK build are verified.
-- Keep ASR and TTS model files outside Git history.
+- Keep model files outside Git history.
 - Load ASR/TTS lazily and serialize inference on constrained head units.
 - Use explicit press-to-talk activation for the prototype. No always-listening wake word yet.
 - Low-confidence recognition must ask the driver to repeat; never guess a vehicle action.
@@ -62,13 +59,7 @@ Source: https://huggingface.co/tokenaii/Replica-Harf-SY
 
 ## Footprint accounting
 
-CI reports:
-- Expanded APK contents, not only compressed APK size.
-- Reserved candidate model footprint.
-- Actual downloaded model bytes when present in android/app/build/runtime-models/.
-- A provisional 1 GiB planning target. Exceeding it is a warning, not an automatic failure, until the head unit is measured.
-
-The model reservation is a planning estimate based on published sizes. It is not a measured installed footprint. Native runtime libraries, tokenizer/front-end assets, and the final APK must be counted separately.
+CI reports expanded APK contents plus the greater of planned candidate reservations or actual downloaded model bytes. The hard limit is 1 GiB. Exact model assets, native libraries, tokenizer/front-end data, and final APK must all be included. Keep a margin for updates and Android installation overhead.
 
 ## Required head-unit benchmark
 
@@ -84,4 +75,4 @@ No performance or dialect-accuracy claims are made until these tests run on the 
 
 ## Current status
 
-The JS orchestration, conversation manager, Android shell, and lifecycle memory bridge exist. Native ASR/TTS adapters are **not yet integrated**. The candidates above are evaluation choices, not a finished voice assistant.
+The JS orchestration, conversation manager, Android shell, and lifecycle memory bridge exist. Native ASR/TTS adapters are **not yet integrated**. These candidates are evaluation choices, not a finished voice assistant.

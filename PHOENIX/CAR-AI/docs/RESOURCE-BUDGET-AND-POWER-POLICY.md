@@ -2,13 +2,15 @@
 
 Updated: 2026-12-24
 
-## Storage target
+## Hard installation limit
 
-The former 300 MiB ceiling is no longer a hard limit. The current provisional planning target is **1 GiB for the expanded application plus mandatory model assets**, but this is advisory and may change after the actual Changan X5 Plus head unit is profiled.
+The complete installed assistant must **never exceed 1 GiB (1,073,741,824 bytes)**. This is a hard maximum, not a target to exceed. The measured total includes the expanded APK, native runtime libraries packaged in it, and every mandatory installed model and tokenizer/front-end asset.
 
-Do not increase model size without a measurable improvement in Syrian speech recognition or voice quality. Conversely, do not reject a materially better model solely because it exceeds 300 MiB.
+The CI size audit fails if the measured or conservatively reserved total exceeds 1 GiB. Optional models must not be installed together if that would exceed the limit. Prefer one strong ASR and one suitable TTS model over duplicate alternatives.
 
-Storage size is separate from runtime RAM. RAM, CPU, temperature, cold-start time, response latency, and available storage must be measured on the actual head unit. No hardware performance claims are made yet.
+Published model sizes are estimates. Before release, replace estimates with exact downloaded file sizes and include all required assets. Keep a safety margin rather than designing right up to the final byte.
+
+Storage size is separate from runtime RAM. RAM, CPU, temperature, cold-start time, response latency, and available storage must be measured on the actual Changan X5 Plus head unit. A model that fits storage is not automatically suitable for the device's RAM.
 
 ## Runtime design
 
@@ -16,7 +18,7 @@ Storage size is separate from runtime RAM. RAM, CPU, temperature, cold-start tim
 2. **Explicit activation:** prototype speech capture starts only after a clear user action. A wake-word listener is a separate optional experiment and is not enabled by default.
 3. **Lazy ASR:** load the offline recognizer only after activation and when an utterance is ready.
 4. **Lazy TTS:** load the speech synthesizer only when a spoken reply is required.
-5. **One inference at a time:** serialize ASR and TTS on constrained profiles.
+5. **One inference at a time:** serialize ASR and TTS on constrained head units.
 6. **Release on idle / memory pressure:** unload TTS first, then ASR. The Android host calls lifecycle hooks when its idle timer expires or Android reports memory pressure.
 7. **Short audio buffers:** Android adapters must use bounded PCM chunks and avoid retaining old recordings or transcripts.
 8. **No cloud fallback:** speech processing remains local.
@@ -36,8 +38,9 @@ This is orchestration logic, not yet a native Android service. The Android host 
 
 ## Acceptance gates
 
-- Actual expanded APK plus mandatory model assets measured and reported.
-- Provisional 1 GiB target shown as a warning, not a hard rejection.
+- Expanded APK plus all mandatory installed models/assets: **at or below 1 GiB**.
+- CI must fail on any measured/reserved total above 1 GiB.
+- Keep a practical storage safety margin.
 - Actual peak RAM and CPU measured on the head unit, with safe headroom.
 - No model loaded while sleeping.
 - No more than one inference task at once.

@@ -33,9 +33,12 @@ function apkUncompressedBytes(apkPath) {
 }
 
 const budget = JSON.parse(await readFile(budgetPath, "utf8"));
-const targetBytes = budget.target_bytes;
-if (!Number.isSafeInteger(targetBytes) || targetBytes <= 0) {
+const limitBytes = budget.target_bytes;
+if (!Number.isSafeInteger(limitBytes) || limitBytes <= 0) {
   throw new Error("model-budget.json must declare a positive target_bytes value");
+}
+if (budget.target_policy !== "hard_maximum") {
+  throw new Error("SIZE AUDIT FAILED: target_policy must be hard_maximum");
 }
 
 const apkFiles = (await walk(apkRoot)).filter(path => path.endsWith(".apk"));
@@ -57,9 +60,14 @@ if (apkExpandedBytes <= 0) {
   process.exit(1);
 }
 
-const plannedBytes = budget.plannedModelAssets
-  .filter(asset => asset.status === "candidate" || asset.status === "selected")
-  .reduce((sum, asset) => sum + asset.bytes, 0);
+const candidates = budget.plannedModelAssets
+  .filter(asset => asset.status === "candidate" || asset.status === "selected");
+const plannedBytes = candidates.reduce((sum, asset) => {
+  if (!Number.isSafeInteger(asset.bytes) || asset.bytes < 0) {
+    throw new Error("SIZE AUDIT FAILED: every planned model must declare non-negative integer bytes");
+  }
+  return sum + asset.bytes;
+}, 0);
 
 const downloadedFiles = await walk(runtimeModelsRoot);
 let downloadedBytes = 0;
@@ -68,11 +76,10 @@ for (const file of downloadedFiles) downloadedBytes += (await stat(file)).size;
 const total = apkExpandedBytes + Math.max(plannedBytes, downloadedBytes);
 console.log("APK expanded: " + apkExpandedBytes + " bytes");
 console.log("Model reservation: " + plannedBytes + " bytes; downloaded model files: " + downloadedBytes + " bytes");
-console.log("Measured/planned footprint (expanded APK + model assets): " + total + " bytes (" + (total / 1024 / 1024).toFixed(2) + " MiB)");
-console.log("Provisional planning target: " + targetBytes + " bytes (" + (targetBytes / 1024 / 1024).toFixed(0) + " MiB)");
+console.log("Measured/planned footprint (expanded APK + model assets): " + total + " / " + limitBytes + " bytes (" + (total / 1024 / 1024).toFixed(2) + " / 1024 MiB)");
 
-if (total > targetBytes) {
-  console.warn("SIZE AUDIT WARNING: footprint exceeds the provisional target. Review actual head-unit storage and RAM; this is not an automatic failure.");
-} else {
-  console.log("SIZE AUDIT: footprint is within the provisional target.");
+if (total > limitBytes) {
+  console.error("SIZE AUDIT FAILED: complete expanded APK plus mandatory model assets exceeds the hard 1 GiB limit.");
+  process.exit(1);
 }
+console.log("SIZE AUDIT PASSED: complete expanded APK plus model reservation is at or below 1 GiB.");
