@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phoenix-ai-council"
+version = "0.1.0"
+description = "A provider-neutral AI council with independent proposals and cross-review."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "PHOENIX AI COUNCIL contributors" }]
+dependencies = []
+
+[project.optional-dependencies]
+openai = ["openai>=1.30"]
+anthropic = ["anthropic>=0.30"]
+all = ["openai>=1.30", "anthropic>=0.30"]
+dev = ["pytest>=8.0", "openai>=1.30", "anthropic>=0.30"]
+
+[project.scripts]
+phoenix-council = "phoenix_council.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
