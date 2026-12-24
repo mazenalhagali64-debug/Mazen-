@@ -1,3 +1,5 @@
+[Reading 173 lines from start (total: 173 lines, 0 remaining)]
+
 import { normalizeArabic } from "./normalizer.mjs";
 
 const contains = (text, list) => list.some(value => text.includes(normalizeArabic(value)));
@@ -78,6 +80,21 @@ export function routeIntent(input = "", context = {}) {
   if (contains(text, ["ازالة الضباب", "شغل مزيل الضباب", "ما عم شوف من الضباب", "الجام عم يغبش", "الزجاج مغبش"])) {
     return result(input, "climate.defog", {}, 0.9);
   }
+  if (contains(text, ["مزيل الجليد", "شغل الديفروست", "فك الجليد عن الزجاج"])) {
+    return result(input, "climate.defrost", {}, 0.88);
+  }
+  if (contains(text, ["طفي المروحة", "سكر المروحة", "وقف المروحة", "اطفئ المروحة"])) {
+    return result(input, "climate.fan_off", {}, 0.9);
+  }
+  if (contains(text, ["شغل تدوير الهوا", "تدوير الهواء الداخلي", "سكر الهوا الخارجي"])) {
+    return result(input, "climate.recirculation", { enabled: true }, 0.86);
+  }
+  if (contains(text, ["دخل هوا من برا", "جيب هوا خارجي", "افتح الهوا الخارجي"])) {
+    return result(input, "climate.recirculation", { enabled: false }, 0.86);
+  }
+  if (contains(text, ["حالة المكيف", "شو وضع المكيف", "المكيف شغال"])) {
+    return result(input, "climate.status", {}, 0.84);
+  }
   if (contains(text, ["بردان", "الدنيا برد", "بارد", "دفيني", "شغل الدفا", "تدفئة", "حرارة اعلى"])) {
     return result(input, "climate.warm", {}, 0.9);
   }
@@ -156,3 +173,79 @@ export function routeIntent(input = "", context = {}) {
 
   return result(input, "unknown", { reason: "no_confident_match" }, 0.2);
 }
+
+--- /home/mazen/phoenix-car-ai-work/PHOENIX/CAR-AI/engine/tests/router.test.mjs contents: ---
+[Reading 70 lines from start (total: 70 lines, 0 remaining)]
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { routeIntent } from "../src/router.mjs";
+
+const cases = [
+  ["افتح بلور الشوفير", "windows.set", "driver", "open"],
+  ["نزل القزاز اللي ورا يمين", "windows.set", "rear_right", "open"],
+  ["سكر كل الشبابيك", "windows.set", "all", "close"],
+  ["افتح سقف البلور", "roof.open_or_vent"],
+  ["رجع السقف", "roof.close"],
+  ["بردان", "climate.warm"],
+  ["شوبان", "climate.cool"],
+  ["ما عم شوف من الضباب", "climate.defog"],
+  ["علي الصوت شوي", "media.volume"],
+  ["وطي الصوت", "media.volume"],
+  ["سكّت الموسيقى", "media.mute"],
+  ["الأغنية الجاية", "media.next"],
+  ["بدي روح على حمص", "navigation.destination"],
+  ["قديش باقي", "navigation.trip_status"],
+  ["كم البنزين", "vehicle.range_status"]
+];
+
+for (const [phrase, expectedIntent, expectedTarget, expectedOperation] of cases) {
+  test(phrase, () => {
+    const actual = routeIntent(phrase);
+    assert.equal(actual.intent, expectedIntent);
+    if (expectedTarget) assert.equal(actual.entities.target, expectedTarget);
+    if (expectedOperation) assert.equal(actual.entities.operation, expectedOperation);
+    assert.equal(actual.execution, "proposal_only");
+  });
+}
+
+test("ambiguous window request asks for target", () => {
+  const actual = routeIntent("افتح الشباك");
+  assert.equal(actual.intent, "windows.clarify_target");
+});
+
+test("unknown utterance does not invent an action", () => {
+  const actual = routeIntent("اعمل الشي اللي حكينا عنه");
+  assert.equal(actual.intent, "unknown");
+  assert.equal(actual.execution, "proposal_only");
+});
+
+test("cancel phrase cancels pending proposal", () => {
+  assert.equal(routeIntent("لا خلاص الغي").intent, "conversation.cancel_pending");
+});
+
+test("contextual follow-up requires a known previous target", () => {
+  const actual = routeIntent("نزله شوي", { lastTarget: "driver" });
+  assert.equal(actual.intent, "conversation.follow_up");
+  assert.equal(actual.entities.referenceTarget, "driver");
+});
+
+
+const climateCases = [
+  ["طفي المروحة", "climate.fan_off"],
+  ["شغل تدوير الهوا", "climate.recirculation", true],
+  ["دخل هوا من برا", "climate.recirculation", false],
+  ["حالة المكيف", "climate.status"],
+  ["شغل الديفروست", "climate.defrost"]
+];
+
+for (const [phrase, expectedIntent, expectedEnabled] of climateCases) {
+  test(`climate phrase: ${phrase}`, () => {
+    const actual = routeIntent(phrase);
+    assert.equal(actual.intent, expectedIntent);
+    if (expectedEnabled !== undefined) assert.equal(actual.entities.enabled, expectedEnabled);
+    assert.equal(actual.execution, "proposal_only");
+  });
+}
+
+[executed on device: mazen-Presario-CQ62-Notebook-PC (1b4ec4b1-85ee-468f-ae4e-7a50e9b2aa2f)]
