@@ -8,7 +8,7 @@ The complete installed assistant must **never exceed 1 GiB (1,073,741,824 bytes)
 
 The CI size audit fails if the measured or conservatively reserved total exceeds 1 GiB. Optional models must not be installed together if that would exceed the limit. Prefer one strong ASR and one suitable TTS model over duplicate alternatives.
 
-Published model sizes are estimates. Before release, replace estimates with exact downloaded file sizes and include all required assets. Keep a safety margin rather than designing right up to the final byte.
+Published model sizes are estimates. Before release, replace estimates with exact downloaded file sizes and include all required assets under android/app/build/runtime-models/. CI adds a 128 MiB safety reserve before enforcing the 1 GiB hard maximum.
 
 Storage size is separate from runtime RAM. RAM, CPU, temperature, cold-start time, response latency, and available storage must be measured on the actual Changan X5 Plus head unit. A model that fits storage is not automatically suitable for the device's RAM.
 
