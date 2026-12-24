@@ -49,7 +49,7 @@ export function createSpeechPipeline({
           };
         }
 
-        const response = conversationManager.handle(transcript, context);
+        const response = await conversationManager.handle(transcript, context);
         const audioResponse = await synthesizer.synthesize(response.text);
         await playAudio(audioResponse);
 
