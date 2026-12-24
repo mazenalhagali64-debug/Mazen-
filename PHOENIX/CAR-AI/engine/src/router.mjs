@@ -111,7 +111,7 @@ export function routeIntent(input = "", context = {}) {
     return result(input, "climate.cool", {}, 0.9);
   }
   const fanLevelMatch = text.replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
-    .match(/(?:خلي|ظبط|اضبط|حط|ثبت) (?:سرعة )?المروحة (?:(?:على|علي) )?(\\d{1,2})/);
+    .match(/(?:خلي|ظبط|اضبط|حط|ثبت) (?:سرعة )?المروحة (?:(?:على|علي) )?(\d{1,2})/);
   if (fanLevelMatch) {
     const level = Number(fanLevelMatch[1]);
     return result(input, "climate.fan_adjust", {
