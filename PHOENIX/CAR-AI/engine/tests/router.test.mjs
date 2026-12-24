@@ -1,5 +1,3 @@
-[Reading 70 lines from start (total: 70 lines, 0 remaining)]
-
 import test from "node:test";
 import assert from "node:assert/strict";
 import { routeIntent } from "../src/router.mjs";
@@ -70,5 +68,3 @@ for (const [phrase, expectedIntent, expectedEnabled] of climateCases) {
     assert.equal(actual.execution, "proposal_only");
   });
 }
-
-[executed on device: mazen-Presario-CQ62-Notebook-PC (1b4ec4b1-85ee-468f-ae4e-7a50e9b2aa2f)]
