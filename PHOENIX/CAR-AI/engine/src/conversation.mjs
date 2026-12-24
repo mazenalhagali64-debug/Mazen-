@@ -18,7 +18,11 @@ function spokenForRoute(route) {
   if (intent.startsWith("windows.")) return entities.operation === "close"
     ? "فهمت، طلبك تسكير الشباك. التنفيذ بيتأكد أولاً من دعم السيارة."
     : "فهمت، طلبك فتح الشباك. التنفيذ بيتأكد أولاً من دعم السيارة.";
-  if (intent === "climate.set_temperature") {\n    if (entities.needsClarification) return "درجة الحرارة المطلوبة خارج المجال المعتاد. شو الدرجة اللي بدك ياها بين 16 و30؟";\n    return `تمام، طلبك ضبط المكيف على ${entities.celsius} درجة. التنفيذ بيتأكد أولاً من دعم السيارة.`;\n  }\n  if (intent.startsWith("climate.")) return "وصلت فكرتك بخصوص المكيف. بتأكد من دعم السيارة قبل أي تغيير.";
+  if (intent === "climate.set_temperature") {
+    if (entities.needsClarification) return "درجة الحرارة المطلوبة خارج المجال المعتاد. شو الدرجة اللي بدك ياها بين 16 و30؟";
+    return `تمام، طلبك ضبط المكيف على ${entities.celsius} درجة. التنفيذ بيتأكد أولاً من دعم السيارة.`;
+  }
+  if (intent.startsWith("climate.")) return "وصلت فكرتك بخصوص المكيف. بتأكد من دعم السيارة قبل أي تغيير.";
   if (intent.startsWith("media.")) return "تمام، فهمت طلبك للموسيقى والصوت.";
   if (intent.startsWith("roof.")) return "فهمت طلبك للسقف الزجاجي. لازم نتأكد من حالة السيارة ودعم الوظيفة أولاً.";
   if (intent.startsWith("display.")) return "تمام، طلب تعديل إضاءة الشاشة. التنفيذ مرتبط بإعدادات الشاشة المتاحة.";
