@@ -22,6 +22,14 @@ function spokenForRoute(route) {
     if (entities.needsClarification) return "درجة الحرارة المطلوبة خارج المجال المعتاد. شو الدرجة اللي بدك ياها بين 16 و30؟";
     return `تمام، طلبك ضبط المكيف على ${entities.celsius} درجة. التنفيذ بيتأكد أولاً من دعم السيارة.`;
   }
+  if (intent === "climate.fan_adjust" && entities.mode === "set_level") {
+    if (entities.needsClarification) return "درجة المروحة المطلوبة مو واضحة أو خارج المجال المدعوم. شو الرقم اللي بدك ياه؟";
+    return "تمام، طلبك ضبط سرعة المروحة على " + entities.level + ". بتأكد من مستويات السيارة قبل التنفيذ.";
+  }
+  if (intent === "climate.air_direction") {
+    const labels = { face: "الوجه", feet: "الرجلين", windshield: "الزجاج الأمامي", face_and_feet: "الوجه والرجلين" };
+    return "تمام، طلبك توجيه الهوا نحو " + (labels[entities.direction] || "الاتجاه المطلوب") + ". التنفيذ مرتبط بخيارات المكيف المدعومة.";
+  }
   if (intent.startsWith("climate.")) return "وصلت فكرتك بخصوص المكيف. بتأكد من دعم السيارة قبل أي تغيير.";
   if (intent === "media.now_playing") return "بشوفلك اسم الأغنية أو المصدر إذا معلومات الميديا متاحة.";
   if (intent === "media.source") return "تمام، طلبك تحويل مصدر الصوت إلى " + entities.source + ". التنفيذ بيتأكد من المصادر المتاحة.";
