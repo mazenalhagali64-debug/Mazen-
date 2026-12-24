@@ -1,3 +1,5 @@
+[Reading 242 lines from start (total: 242 lines, 0 remaining)]
+
 import { normalizeArabic } from "./normalizer.mjs";
 
 const contains = (text, list) => list.some(value => text.includes(normalizeArabic(value)));
@@ -217,6 +219,16 @@ export function routeIntent(input = "", context = {}) {
   if (contains(text, ["كم البنزين", "قديش بنزين", "كم المدى", "قديش بتمشي"])) {
     return result(input, "vehicle.range_status", {}, 0.86);
   }
+  if (contains(text, ["حالة الابواب", "في باب مفتوح", "اي باب مفتوح", "الابواب مسكرة", "تأكد من الابواب"])) {
+    return result(input, "vehicle.door_status", {}, 0.88);
+  }
+  if (contains(text, ["ضغط الدواليب", "ضغط الكفرات", "ضغط الاطارات", "حالة الاطارات", "في دولاب ناقص هوا"])) {
+    return result(input, "vehicle.tyre_warning", { detail: "tyre_pressure" }, 0.88);
+  }
+  if (contains(text, ["حالة الانوار", "الضو شغال", "الانوار شغالة", "ضو السيارة", "الاضاءة الخارجية"])) {
+    return result(input, "vehicle.lighting_status", {}, 0.86);
+  }
+
   if (contains(text, ["في تحذير", "شو هاللمبة", "اشرح التحذير", "شو معنى الاشارة"])) {
     return result(input, "vehicle.warning_explain", {}, 0.82);
   }
