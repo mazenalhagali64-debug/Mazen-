@@ -51,9 +51,9 @@ Use one provider by setting only its key. PHOENIX will run the available provide
 | Variable | Purpose | Default |
 |---|---|---|
 | `OPENAI_API_KEY` | OpenAI authentication | unset |
-| `OPENAI_MODEL` | OpenAI model | `gpt-4.1-mini` |
+| `OPENAI_MODEL` | OpenAI model | `gpt-6-luna` |
 | `ANTHROPIC_API_KEY` | Anthropic authentication | unset |
-| `ANTHROPIC_MODEL` | Anthropic model | `claude-3-5-haiku-latest` |
+| `ANTHROPIC_MODEL` | Anthropic model | `claude-haiku-5-5` |
 
 Model availability and names depend on the provider account. Override defaults with environment variables.
 
