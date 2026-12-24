@@ -1,6 +1,6 @@
 # PHOENIX CAR AI — Status
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 
 ## Current milestone
 
@@ -13,7 +13,7 @@ Implemented:
 - Welcome coordinator for trusted driver-door, head-unit-start, and steering-wheel voice-key events; no direct sensor integration yet.
 - Offline speech pipeline orchestration contract and tests. This is not a production ASR/TTS implementation.
 - Lazy runtime governor contract: one inference at a time, load on demand, memory trimming and sleep/unload policy.
-- Minimal native Android shell, local device compatibility diagnostics, and Android lifecycle memory bridge.
+- Minimal native Android shell, local device compatibility diagnostics, device-profile copy button, and Android lifecycle memory bridge.
 - CI Android debug build, expanded APK measurement, planned-model reservation, and 7-day debug APK artifact upload.
 
 Not implemented:
@@ -25,29 +25,31 @@ Not implemented:
 - Authorized vehicle controls or real navigation handoff.
 - Release APK and measured runtime RAM/latency on the target head unit.
 
-## Latest verified CI evidence (2026-12-23)
+## Latest verified CI evidence (2026-12-24)
 
-Workflow run **51412364239** for commit `54ba4e52fdee21b823317eb35ce6e9f215ffd22d` completed successfully.
+Workflow run **51413585800** for commit `a2ca5300ed5c3ee42658c5ed46b7df63b6b4dcc6` completed successfully.
 
 Both jobs passed:
 - `engine-tests`: catalogue validation, offline intent tests, and engine syntax checks.
-- `android-shell-build`: Android SDK setup, Gradle build, expanded APK size audit, and debug APK artifact upload.
+- `android-shell-build`: Android SDK setup, Gradle debug build, expanded APK size audit, and debug APK artifact upload.
+- The previous Kotlin `copyButton` unresolved-reference error is fixed; the Android build now succeeds.
 
 Measured size audit:
-- Debug APK compressed size: **819,569 bytes**.
-- Expanded APK contents: **2,382,325 bytes**.
+- Debug APK compressed size: **820,317 bytes**.
+- Expanded APK contents: **2,383,917 bytes**.
 - Planned model reservation: **199,000,000 bytes** (Moonshine Arabic ASR candidate 142,000,000 + Nabra Arabic MSA TTS candidate 57,000,000).
 - Downloaded model files in CI: **0 bytes**.
-- Enforced total: **201,382,325 / 314,572,800 bytes**, reported as **192.05 / 300 MiB**.
+- Enforced total: **201,383,917 / 314,572,800 bytes**, reported as **192.05 / 300 MiB**.
 - Result: **SIZE AUDIT PASSED**.
 
 The audit is a budget gate using expanded APK contents plus the larger of planned model reservation or downloaded model files. It does not yet measure an installed app on the actual head unit or runtime RAM. Published model sizes are planning estimates, not measured downloads.
 
 Debug artifact:
 - Name: `phoenix-car-ai-debug-apk`
-- Artifact ID: `17696756499`
-- Uploaded successfully; expires **2026-12-30 18:57 UTC**.
-- Workflow: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51412364239
+- Artifact ID: `17696836721`
+- Uploaded successfully; expires **2026-12-30 19:02 UTC**.
+- Workflow: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51413585800
+- Artifact download: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51413585800/artifacts/17696836721
 
 ## Speech model decision
 
