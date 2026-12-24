@@ -22,4 +22,4 @@ gradle assembleRelease
 The Android host currently has no production ASR/TTS adapter. The lifecycle bridge is an integration boundary only. The Node engine remains independently tested.
 
 ## Size gate
-The final acceptance check must include the expanded APK contents and every mandatory offline model asset installed alongside it. The complete installed footprint must remain strictly below 300 MiB. CI fails closed if it cannot measure the expanded APK. This shell does not claim that the finished assistant currently meets that limit.
+The final acceptance check must include the expanded APK contents and every mandatory offline model asset installed alongside it. The complete installed footprint must never exceed 1 GiB (1,073,741,824 bytes), including the expanded APK and every mandatory offline model/runtime/front-end asset. CI also reserves 128 MiB for safety and fails closed if it cannot measure the expanded APK. This shell does not claim that a finished voice assistant currently meets the final runtime or device-compatibility requirements.
