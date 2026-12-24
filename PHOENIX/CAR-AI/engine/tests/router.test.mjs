@@ -52,7 +52,7 @@ test("contextual follow-up requires a known previous target", () => {
 });
 
 
-const climateCases = [
+test("parses numeric cabin temperature in Arabic digits", () => {\n  const actual = routeIntent("خلي المكيف على ٢٢");\n  assert.equal(actual.intent, "climate.set_temperature");\n  assert.equal(actual.entities.celsius, 22);\n  assert.equal(actual.execution, "proposal_only");\n});\n\ntest("parses temperature when phrased as a cabin setting", () => {\n  const actual = routeIntent("ظبط درجة الحرارة 19");\n  assert.equal(actual.intent, "climate.set_temperature");\n  assert.equal(actual.entities.celsius, 19);\n});\n\ntest("asks for clarification when temperature is outside the supported request range", () => {\n  const actual = routeIntent("خلي المكيف على ٤٠");\n  assert.equal(actual.intent, "climate.set_temperature");\n  assert.equal(actual.entities.needsClarification, true);\n});\n\nconst climateCases = [
   ["طفي المروحة", "climate.fan_off"],
   ["شغل تدوير الهوا", "climate.recirculation", true],
   ["دخل هوا من برا", "climate.recirculation", false],
