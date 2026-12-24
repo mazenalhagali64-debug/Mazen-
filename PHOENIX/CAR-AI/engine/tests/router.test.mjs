@@ -1,3 +1,5 @@
+[Reading 171 lines from start (total: 171 lines, 0 remaining)]
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { routeIntent } from "../src/router.mjs";
@@ -93,6 +95,25 @@ test("extracts a requested radio station name", () => {
   const actual = routeIntent("حط اذاعة شام اف ام");
   assert.equal(actual.intent, "media.radio_station");
   assert.equal(actual.entities.stationName, "شام اف ام");
+});
+
+test("understands a request to check door status", () => {
+  const actual = routeIntent("في باب مفتوح؟");
+  assert.equal(actual.intent, "vehicle.door_status");
+  assert.equal(actual.execution, "proposal_only");
+});
+
+test("understands a tyre pressure question without claiming a reading", () => {
+  const actual = routeIntent("قديش ضغط الدواليب");
+  assert.equal(actual.intent, "vehicle.tyre_warning");
+  assert.equal(actual.entities.detail, "tyre_pressure");
+  assert.equal(actual.execution, "proposal_only");
+});
+
+test("understands an exterior lighting status question", () => {
+  const actual = routeIntent("حالة الانوار");
+  assert.equal(actual.intent, "vehicle.lighting_status");
+  assert.equal(actual.execution, "proposal_only");
 });
 
 test("parses a requested numeric fan level", () => {
