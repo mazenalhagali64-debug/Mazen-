@@ -14,7 +14,7 @@ Implemented:
 - Offline speech pipeline orchestration contract and tests. This is not a production ASR/TTS implementation.
 - Lazy runtime governor contract: one inference at a time, load on demand, memory trimming and sleep/unload policy.
 - Minimal native Android shell, local device compatibility diagnostics, device-profile copy button, and Android lifecycle memory bridge.
-- CI Android debug build, expanded APK measurement, planned-model reservation, and debug APK artifact upload.
+- CI Android debug build, expanded APK measurement, planned model/runtime reservation, 128 MiB safety reserve, and debug APK artifact upload.
 
 Not implemented:
 - Production offline speech-to-text engine or Android microphone capture.
@@ -27,39 +27,34 @@ Not implemented:
 
 ## Latest verified CI evidence (2026-12-24)
 
-Workflow run **51573087664** for commit `e920c9c343aee1a342c920aafb846e183dace7de` completed successfully:
+Workflow run **51610935200** for commit `2c03b60359138d60d008a48c2fdcf08df33f32a5` completed successfully:
 - `engine-tests`: success.
-- `android-shell-build`: success.
-- Local engine suite on the fetched branch: **66 tests passed, 0 failed**.
+- `android-shell-build`: success, including debug APK build and hard size audit.
+- Debug APK artifact uploaded successfully.
 
-Measured size audit:
-- Debug APK compressed size: **820,317 bytes**.
-- Expanded APK contents: **2,383,917 bytes**.
-- Planned model reservation: **199,000,000 bytes** (Moonshine Arabic ASR candidate 142,000,000 + Nabra Arabic MSA TTS candidate 57,000,000).
-- Downloaded model files in CI: **0 bytes**.
-- Enforced total: **201,383,917 / 314,572,800 bytes**, reported as **192.05 / 300 MiB**.
-- Result: **SIZE AUDIT PASSED**.
+Run: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51610935200
 
-The audit is a budget gate using expanded APK contents plus the larger of planned/downloaded model assets. It does not measure the installed footprint on the actual head unit or runtime RAM. The APK currently contains the minimal host shell, not production speech engines.
-
-Debug artifact:
+Artifact:
 - Name: `phoenix-car-ai-debug-apk`
-- Artifact ID: `17761149690`
-- Artifact ZIP size: **813,309 bytes**.
-- Uploaded successfully; expires **2026-12-31 11:15 UTC**.
-- Workflow: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51573087664
-- Artifact: https://github.com/mazenalhagali64-debug/Mazen-/actions/runs/51573087664/artifacts/17761149690
+- Artifact ID: `17778582469`
+- Compressed artifact ZIP: **816,731 bytes**.
+- Expires: **2026-12-31**.
+- The artifact is the minimal Android host shell, not a production voice assistant.
 
-## Speech model decision
+The successful CI result confirms the current shell builds and the configured hard-budget audit passes. It does not prove a final installed footprint or runtime performance on the Changan head unit.
+
+## Speech engine evaluation
 
 - Moonshine Base Arabic quantized is an ASR evaluation candidate (~142 MB); Syrian colloquial accuracy is not validated.
-- Nabra 82M Arabic INT4 is a TTS evaluation candidate (~57 MB); its documented voice is Modern Standard Arabic, not Syrian dialect.
-- Neither model nor the sherpa-onnx native runtime is integrated yet.
-- Do not claim a Syrian voice or production offline speech until tested on representative Syrian phrases and the actual vehicle head unit.
+- Tiny-Voca Neural Levantine is a TTS evaluation candidate (~27.5 MB ONNX graph); its CATT/eSpeak front-end and all runtime assets must also be counted and license-reviewed.
+- Official sherpa-onnx Android documentation confirms local ASR/TTS support and Kotlin/Java APIs. One documented arm64 build reports about 15 MB ONNX Runtime plus 3.7 MB sherpa JNI libraries; these are provisional reference figures, not measured project dependencies.
+- The exact head-unit ABI must be identified before packaging native libraries. Only the required ABI should be included.
+- No speech model or native runtime is integrated yet.
 
 ## Resource and safety policy
 
-- Hard target: complete app plus mandatory model assets strictly below 300 MiB.
+- Hard maximum: **1 GiB (1,073,741,824 bytes)** for expanded APK contents plus all mandatory model/runtime assets.
+- CI adds a **128 MiB safety reserve** and fails if the total exceeds 1 GiB.
 - Do not ship unused Android ABIs; determine the head-unit ABI before adding native libraries.
 - Keep the deterministic core lightweight; no always-running general-purpose LLM.
 - Load ASR/TTS on demand and unload under memory pressure.
@@ -71,11 +66,12 @@ Debug artifact:
 ## Next implementation steps
 
 1. Obtain a verified, read-only device profile from the exact Changan X5 Plus head unit: Android/API level, ABI, RAM, SoC, and available storage.
-2. Inspect the exact sherpa-onnx Android artifact, ABI-specific native libraries, APIs, and license before adding it.
-3. After explicit approval, add a foreground-only microphone capture path with clear permission handling; no background listening by default.
-4. Integrate the smallest compatible ASR/TTS pair behind the existing tested contracts, with actual model files accounted for in the 300 MiB gate.
-5. Benchmark Syrian colloquial recognition, cabin-noise accuracy, TTS intelligibility, cold start, latency, peak RAM, and complete installed footprint on the actual head unit.
-6. Only then proceed to authorized vehicle event and control integration without disturbing factory systems.
+2. Pin and inspect the exact sherpa-onnx Android release, ABI-specific native libraries, APIs, and license; measure the actual library bytes.
+3. Validate a compatible Tiny-Voca ONNX + CATT/eSpeak Android pipeline, including licensing and every required asset.
+4. Add a foreground-only press-to-talk microphone path with clear permission handling; no background listening by default.
+5. Integrate the selected ASR/TTS pair behind the existing tested contracts, with every actual asset included in the hard 1 GiB audit.
+6. Benchmark Syrian colloquial recognition, cabin-noise accuracy, TTS intelligibility, cold start, latency, peak RAM, and complete installed footprint on the actual head unit.
+7. Only then proceed to authorized vehicle event and control integration without disturbing factory systems.
 
 ## Current blocker
 
