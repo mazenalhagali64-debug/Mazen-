@@ -18,6 +18,11 @@ function spokenForRoute(route) {
   if (intent.startsWith("windows.")) return entities.operation === "close"
     ? "فهمت، طلبك تسكير الشباك. التنفيذ بيتأكد أولاً من دعم السيارة."
     : "فهمت، طلبك فتح الشباك. التنفيذ بيتأكد أولاً من دعم السيارة.";
+  if (intent === "climate.ac_power") {
+    return entities.enabled
+      ? "تمام، طلبك تشغيل المكيف. بتأكد من دعم السيارة قبل أي تغيير."
+      : "تمام، طلبك إطفاء المكيف. بتأكد من دعم السيارة قبل أي تغيير.";
+  }
   if (intent === "climate.set_temperature") {
     if (entities.needsClarification) return "درجة الحرارة المطلوبة خارج المجال المعتاد. شو الدرجة اللي بدك ياها بين 16 و30؟";
     return `تمام، طلبك ضبط المكيف على ${entities.celsius} درجة. التنفيذ بيتأكد أولاً من دعم السيارة.`;
