@@ -1,5 +1,3 @@
-[Reading 85 lines from start (total: 85 lines, 0 remaining)]
-
 import { normalizeArabic } from "./normalizer.mjs";
 import { routeIntent } from "./router.mjs";
 
@@ -85,3 +83,4 @@ export function createConversationManager({ router = routeIntent } = {}) {
     }
   };
 }
+
