@@ -1,5 +1,3 @@
-[Reading 242 lines from start (total: 242 lines, 0 remaining)]
-
 import { normalizeArabic } from "./normalizer.mjs";
 
 const contains = (text, list) => list.some(value => text.includes(normalizeArabic(value)));
@@ -242,3 +240,4 @@ export function routeIntent(input = "", context = {}) {
 
   return result(input, "unknown", { reason: "no_confident_match" }, 0.2);
 }
+
