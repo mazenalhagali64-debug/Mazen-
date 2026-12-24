@@ -85,3 +85,10 @@ A source-backed compatibility assessment was added at `docs/CHANGAN-X5-PLUS-COMP
 ## Current blocker
 
 The exact X5 Plus generation/trim, market, head-unit software build, and read-only device profile have not yet been confirmed. Changan must also confirm Connect X eligibility and provide the matching licensed SDK package before proprietary integration. Until then, selecting native SDK artifacts or vehicle APIs would be guesswork and could make the APK incompatible. The Android shell remains separate and factory functions are preserved.
+
+
+## Munsit Edge vendor gate (2026-12-24)
+
+Munsit Edge is publicly announced as an on-device Arabic STT product with Android SDK availability, but the SDK itself, API documentation, supported ABIs, Android 9 compatibility, and exact installed footprint are not publicly downloadable in the reviewed material. The published Munsit terms make on-premises deployment subject to an Order Form and specify that air-gapped/no-egress operation must be included with an offline licensing/update mechanism. Therefore Munsit Edge is a vendor candidate, not an integrated dependency. No microphone permission or live recording is enabled. Integration remains blocked until an authorized SDK package and written offline deployment entitlement are available and pass the project tests.
+
+The currently successful APK remains a visual Android shell only. The orb is animated but decorative; it does not listen, transcribe, or speak. Do not install it as a finished assistant.
