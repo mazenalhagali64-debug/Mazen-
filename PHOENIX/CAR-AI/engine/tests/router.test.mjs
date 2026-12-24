@@ -95,6 +95,32 @@ test("extracts a requested radio station name", () => {
   assert.equal(actual.entities.stationName, "شام اف ام");
 });
 
+test("parses a requested numeric fan level", () => {
+  const actual = routeIntent("خلي سرعة المروحة على ٣");
+  assert.equal(actual.intent, "climate.fan_adjust");
+  assert.equal(actual.entities.mode, "set_level");
+  assert.equal(actual.entities.level, 3);
+  assert.equal(actual.execution, "proposal_only");
+});
+
+test("asks for clarification for an unsupported fan level", () => {
+  const actual = routeIntent("ظبط المروحة على ١٢");
+  assert.equal(actual.intent, "climate.fan_adjust");
+  assert.equal(actual.entities.needsClarification, true);
+});
+
+test("maps airflow to face", () => {
+  assert.equal(routeIntent("الهوا على وجهي").entities.direction, "face");
+});
+
+test("maps airflow to feet", () => {
+  assert.equal(routeIntent("الهوا على رجلي").entities.direction, "feet");
+});
+
+test("maps airflow to windshield", () => {
+  assert.equal(routeIntent("وجه الهوا على الزجاج").entities.direction, "windshield");
+});
+
 const climateCases = [
   ["طفي المروحة", "climate.fan_off"],
   ["شغل تدوير الهوا", "climate.recirculation", true],
