@@ -75,7 +75,7 @@ export function routeIntent(input = "", context = {}) {
     }, 0.55);
   }
 
-  if (contains(text, ["ازالة الضباب", "شغل مزيل الضباب", "ما عم شوف من الضباب", "الجام عم يغبش", "الزجاج مغبش"])) {
+  const asciiDigits = text.replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));\n  const temperatureMatch = asciiDigits.match(/(?:خلي|ظبط|اضبط|حط|ثبت)\\s+(?:المكيف\\s+على\\s+)?(?:درجة\\s+الحرارة\\s+|الحرارة\\s+)?(?:على\\s+)?(\\d{2})(?:\\s*(?:درجة|مئوية))?/)\n    ?? asciiDigits.match(/(?:درجة الحرارة|حرارة المكيف|المكيف على)\\s*(?:على\\s*)?(\\d{2})/);\n  if (temperatureMatch) {\n    const celsius = Number(temperatureMatch[1]);\n    if (celsius >= 16 && celsius <= 30) {\n      return result(input, "climate.set_temperature", { celsius }, 0.93);\n    }\n    return result(input, "climate.set_temperature", { celsius, needsClarification: true }, 0.62);\n  }\n\n  if (contains(text, ["ازالة الضباب", "شغل مزيل الضباب", "ما عم شوف من الضباب", "الجام عم يغبش", "الزجاج مغبش"])) {
     return result(input, "climate.defog", {}, 0.9);
   }
   if (contains(text, ["مزيل الجليد", "شغل الديفروست", "فك الجليد عن الزجاج"])) {
