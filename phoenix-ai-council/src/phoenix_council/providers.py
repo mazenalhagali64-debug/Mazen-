@@ -31,7 +31,7 @@ class OpenAIProvider:
                 'Install the OpenAI extra with: pip install -e ".[openai]"'
             ) from exc
         self._client = OpenAI(api_key=key)
-        self._model = model or os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
+        self._model = model or os.getenv("OPENAI_MODEL", "gpt-6-luna")
 
     def complete(self, *, system: str, prompt: str) -> str:
         response = self._client.chat.completions.create(
@@ -60,7 +60,7 @@ class AnthropicProvider:
             ) from exc
         self._client = Anthropic(api_key=key)
         self._model = model or os.getenv(
-            "ANTHROPIC_MODEL", "claude-3-5-haiku-latest"
+            "ANTHROPIC_MODEL", "claude-haiku-5-5"
         )
 
     def complete(self, *, system: str, prompt: str) -> str:
