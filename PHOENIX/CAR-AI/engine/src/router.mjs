@@ -1,5 +1,3 @@
-[Reading 173 lines from start (total: 173 lines, 0 remaining)]
-
 import { normalizeArabic } from "./normalizer.mjs";
 
 const contains = (text, list) => list.some(value => text.includes(normalizeArabic(value)));
@@ -247,5 +245,3 @@ for (const [phrase, expectedIntent, expectedEnabled] of climateCases) {
     assert.equal(actual.execution, "proposal_only");
   });
 }
-
-[executed on device: mazen-Presario-CQ62-Notebook-PC (1b4ec4b1-85ee-468f-ae4e-7a50e9b2aa2f)]
