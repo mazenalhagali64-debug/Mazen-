@@ -110,8 +110,30 @@ export function routeIntent(input = "", context = {}) {
   if (contains(text, ["شوبان", "حران", "الجو نار", "حر كتير", "بردلي السيارة", "شغل البارد", "تبريد"])) {
     return result(input, "climate.cool", {}, 0.9);
   }
+  const fanLevelMatch = text.replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .match(/(?:خلي|ظبط|اضبط|حط|ثبت) (?:سرعة )?المروحة (?:على )?(\\d{1,2})/);
+  if (fanLevelMatch) {
+    const level = Number(fanLevelMatch[1]);
+    return result(input, "climate.fan_adjust", {
+      mode: "set_level",
+      level,
+      needsClarification: level < 1 || level > 10
+    }, level >= 1 && level <= 10 ? 0.92 : 0.6);
+  }
   if (contains(text, ["خفف المروحة", "وطي المروحة", "زيد المروحة", "قوي الهوا", "خفف الهوا"])) {
     return result(input, "climate.fan_adjust", { direction: contains(text, ["زيد", "قوي"]) ? "up" : "down" }, 0.86);
+  }
+  if (contains(text, ["الهوا على وجهي", "الهوا بوجهي", "وجه الهوا على وجهي", "وجه الهوا لفوق"])) {
+    return result(input, "climate.air_direction", { direction: "face" }, 0.9);
+  }
+  if (contains(text, ["الهوا على رجلي", "الهوا تحت", "وجه الهوا على رجلي"])) {
+    return result(input, "climate.air_direction", { direction: "feet" }, 0.9);
+  }
+  if (contains(text, ["الهوا على الجام", "الهوا على الزجاج", "وجه الهوا على الزجاج"])) {
+    return result(input, "climate.air_direction", { direction: "windshield" }, 0.9);
+  }
+  if (contains(text, ["الهوا على وجهي ورجلي", "الهوا على الوجه والرجلين"])) {
+    return result(input, "climate.air_direction", { direction: "face_and_feet" }, 0.9);
   }
   if (contains(text, ["الهوا بوجهي", "غير اتجاه الهوا", "وجه الهوا", "الهوا على رجلي", "الهوا على وجهي"])) {
     return result(input, "climate.air_direction", { requestedDirection: text }, 0.78);
