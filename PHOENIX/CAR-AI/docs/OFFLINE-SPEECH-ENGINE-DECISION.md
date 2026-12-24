@@ -4,9 +4,9 @@ Updated: 2026-12-24
 
 ## Non-negotiable storage ceiling
 
-The complete installed assistant must stay **at or below 1 GiB (1,073,741,824 bytes)**. This includes expanded APK contents, native runtime libraries, and all mandatory model, tokenizer, and front-end assets. CI rejects any plan or measured installation above this limit. Keep a safety margin.
+The complete installed assistant must stay **at or below 1 GiB (1,073,741,824 bytes)**. This includes expanded APK contents, native runtime libraries, and all mandatory model, tokenizer, and front-end assets. CI rejects any plan or measured installation above this limit. Keep a safety margin of 128 MiB.
 
-Do not choose a poor model merely to stay under the old 300 MiB limit, but do not exceed 1 GiB. Use one selected ASR and one selected TTS model; optional alternatives are not all installed together.
+Use one selected ASR and one selected TTS model; optional alternatives are not all installed together. Do not select a model solely because it fits the former 300 MiB target, and never exceed 1 GiB.
 
 ## ASR candidate — retain for evaluation, not final selection
 
@@ -25,13 +25,30 @@ Source: https://huggingface.co/csukuangfj2/sherpa-onnx-moonshine-base-ar-quantiz
 
 - Model card identifies Syrian, Lebanese, Jordanian, and Palestinian Arabic support, with two voices.
 - Neural acoustic/vocoder ONNX graph is reported as 27.5 MB; this is not the complete application footprint.
-- ONNX path does not require PyTorch. Its front end uses CATT and Levantine pronunciation rules.
+- The ONNX path uses a CATT front end and Levantine pronunciation rules.
 - Model card reports about 120× real time on one CPU thread for the ONNX path.
 - Training used synthetic speech; training data is not published.
-- The dialect is Levantine mix, not a guarantee of one specific Syrian city accent. Test the voice before selecting it.
+- The dialect is a Levantine mix, not a guarantee of one specific Syrian city accent. Test the voice before selecting it.
 - Review bundled eSpeak NG data license obligations before distribution.
 
 Source: https://huggingface.co/oddadmix/tiny-voca-neural-levantine-code-switching
+
+## Native runtime evaluation
+
+**sherpa-onnx Android runtime — first ASR integration candidate**
+
+- Official documentation confirms local/offline ASR and TTS support and Android Java/Kotlin APIs.
+- The Android build guide documents separate ABI builds. It says to select only one ABI; arm64-v8a is the common choice, but the actual Changan head-unit ABI must be read before packaging.
+- One documented arm64-v8a build reports approximately 15 MB for `libonnxruntime.so` and 3.7 MB for `libsherpa-onnx-jni.so`. These are reference figures, not a pinned release guarantee.
+- Reserve 19 MB provisionally for the pair; replace this estimate with measured library bytes from the exact pinned release before selecting it.
+- Do not package x86, x86_64, and ARM variants together.
+- The official docs also show a large demo APK whose size is dominated by its sample model; do not use that demo APK size as the runtime-only estimate.
+
+Sources:
+- https://k2-fsa.github.io/sherpa/onnx/
+- https://k2-fsa.github.io/sherpa/onnx/android/build-sherpa-onnx.html
+
+Tiny-Voca's CATT/eSpeak front-end and model interface still need a reproducible Android integration test. Do not assume the sherpa-onnx API automatically supports this particular model graph.
 
 ## High-quality Syrian TTS research candidate — not suitable for current head-unit target
 
@@ -47,8 +64,8 @@ Source: https://huggingface.co/tokenaii/Replica-Harf-SY
 ## Runtime architecture
 
 - Keep deterministic intent, dialogue, context, and safety core lightweight.
-- Use sherpa-onnx as the first ASR runtime candidate; evaluate ONNX Runtime Android for Tiny-Voca TTS and its CATT front end.
-- Do not add a native dependency until ABI packaging, license, API, and APK build are verified.
+- Evaluate sherpa-onnx for ASR; evaluate a compatible ONNX Runtime path for Tiny-Voca TTS and its CATT front end.
+- Do not add a native dependency until exact release, ABI, license, API, and APK build are verified.
 - Keep model files outside Git history.
 - Load ASR/TTS lazily and serialize inference on constrained head units.
 - Use explicit press-to-talk activation for the prototype. No always-listening wake word yet.
@@ -59,7 +76,7 @@ Source: https://huggingface.co/tokenaii/Replica-Harf-SY
 
 ## Footprint accounting
 
-CI reports expanded APK contents plus the greater of planned candidate reservations or actual downloaded model bytes. The hard limit is 1 GiB. Exact model assets, native libraries, tokenizer/front-end data, and final APK must all be included. Keep a margin for updates and Android installation overhead.
+CI reports expanded APK contents plus model/runtime reservations or actual downloaded files, with a 128 MiB safety reserve. The hard limit is 1 GiB. Exact model assets, native libraries, tokenizer/front-end data, and final APK must all be included. The current model/runtime figures are reservations only; actual complete assets must replace estimates before release.
 
 ## Required head-unit benchmark
 
