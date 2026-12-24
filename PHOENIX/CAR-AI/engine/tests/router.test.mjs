@@ -1,3 +1,5 @@
+[Reading 70 lines from start (total: 70 lines, 0 remaining)]
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { routeIntent } from "../src/router.mjs";
@@ -50,3 +52,23 @@ test("contextual follow-up requires a known previous target", () => {
   assert.equal(actual.intent, "conversation.follow_up");
   assert.equal(actual.entities.referenceTarget, "driver");
 });
+
+
+const climateCases = [
+  ["طفي المروحة", "climate.fan_off"],
+  ["شغل تدوير الهوا", "climate.recirculation", true],
+  ["دخل هوا من برا", "climate.recirculation", false],
+  ["حالة المكيف", "climate.status"],
+  ["شغل الديفروست", "climate.defrost"]
+];
+
+for (const [phrase, expectedIntent, expectedEnabled] of climateCases) {
+  test(`climate phrase: ${phrase}`, () => {
+    const actual = routeIntent(phrase);
+    assert.equal(actual.intent, expectedIntent);
+    if (expectedEnabled !== undefined) assert.equal(actual.entities.enabled, expectedEnabled);
+    assert.equal(actual.execution, "proposal_only");
+  });
+}
+
+[executed on device: mazen-Presario-CQ62-Notebook-PC (1b4ec4b1-85ee-468f-ae4e-7a50e9b2aa2f)]
