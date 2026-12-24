@@ -86,6 +86,12 @@ export function routeIntent(input = "", context = {}) {
     return result(input, "climate.set_temperature", { celsius, needsClarification: true }, 0.62);
   }
 
+  if (contains(text, ["شغل المكيف", "شغل الكمبريسر", "فعل التبريد"])) {
+    return result(input, "climate.ac_power", { enabled: true }, 0.88);
+  }
+  if (contains(text, ["طفي المكيف", "سكر المكيف", "وقف التبريد"])) {
+    return result(input, "climate.ac_power", { enabled: false }, 0.88);
+  }
   if (contains(text, ["ازالة الضباب", "شغل مزيل الضباب", "ما عم شوف من الضباب", "الجام عم يغبش", "الزجاج مغبش"])) {
     return result(input, "climate.defog", {}, 0.9);
   }
