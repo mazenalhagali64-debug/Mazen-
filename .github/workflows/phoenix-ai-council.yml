@@ -1,0 +1,33 @@
+name: PHOENIX AI COUNCIL
+
+on:
+  push:
+    branches: [main, "feat/phoenix-ai-council"]
+    paths:
+      - "phoenix-ai-council/**"
+      - ".github/workflows/phoenix-ai-council.yml"
+  pull_request:
+    paths:
+      - "phoenix-ai-council/**"
+      - ".github/workflows/phoenix-ai-council.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: phoenix-ai-council
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: phoenix-ai-council/pyproject.toml
+      - name: Install package and test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run unit tests
+        run: python -m pytest -q
