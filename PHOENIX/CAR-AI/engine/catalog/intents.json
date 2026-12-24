@@ -17,6 +17,7 @@
       "label_ar": "المكيف والراحة",
       "intents": [
         "climate.warm",
+        "climate.ac_power",
         "climate.cool",
         "climate.set_temperature",
         "climate.fan_adjust",
