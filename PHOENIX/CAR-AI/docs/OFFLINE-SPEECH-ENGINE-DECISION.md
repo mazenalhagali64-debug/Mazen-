@@ -106,3 +106,12 @@ The current Munsit service terms describe on-premises deployment as subject to a
 Vendor references:
 - https://www.zawya.com/en/press-release/companies-news/cntxt-ai-introduces-munsit-edge-342883
 - https://www.munsit.com/terms-and-conditions-munsit
+
+
+## Important scope clarification — ASR vs TTS
+
+Munsit Edge is publicly described as an on-device **speech-to-text (ASR)** product. The announcement does not establish that Munsit Edge itself includes an offline text-to-speech (TTS) SDK. CNTXT separately describes Faseeh as the TTS component of the broader Munsit voice platform, but public materials reviewed here do not establish that Faseeh has an on-device Android SDK, supports Android 9, or can be licensed for air-gapped use. Therefore the full voice loop needs two independently verified capabilities: local ASR and local TTS. Do not mark the speech pipeline complete based on ASR alone.
+
+## Target head-unit compatibility gate
+
+The current Android shell has minSdk 26, so Android 9 (API 28) is above the declared minimum. This does **not** prove compatibility with the vehicle head unit: vendor SDKs must explicitly support API 28 and the actual CPU ABI, and must pass on-device audio, latency, memory, and thermal tests. The device ABI and available RAM are still unknown. No microphone permission is declared at this stage.
