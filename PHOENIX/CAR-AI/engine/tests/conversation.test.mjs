@@ -36,3 +36,24 @@ test("does not invent an action for unknown speech", () => {
 test("responds safely to cancellation", () => {
   assert.match(assistant.handle("كنسل").text, /ألغيت الطلب/);
 });
+
+
+test("repeats the now-playing request in natural Syrian Arabic", () => {
+  const result = assistant.handle("شو عم يشتغل");
+  assert.equal(result.intent, "media.now_playing");
+  assert.match(result.text, /اسم الأغنية/);
+});
+
+test("confirms a Bluetooth source request without claiming it switched", () => {
+  const result = assistant.handle("حول على بلوتوث");
+  assert.equal(result.intent, "media.source");
+  assert.match(result.text, /bluetooth/);
+  assert.equal(result.route.execution, "proposal_only");
+});
+
+test("confirms a named radio station as a proposal", () => {
+  const result = assistant.handle("حط اذاعة شام اف ام");
+  assert.equal(result.intent, "media.radio_station");
+  assert.match(result.text, /شام اف ام/);
+  assert.equal(result.route.execution, "proposal_only");
+});
