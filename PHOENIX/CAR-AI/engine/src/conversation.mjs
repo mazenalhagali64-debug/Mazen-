@@ -23,6 +23,11 @@ function spokenForRoute(route) {
     return `تمام، طلبك ضبط المكيف على ${entities.celsius} درجة. التنفيذ بيتأكد أولاً من دعم السيارة.`;
   }
   if (intent.startsWith("climate.")) return "وصلت فكرتك بخصوص المكيف. بتأكد من دعم السيارة قبل أي تغيير.";
+  if (intent === "media.now_playing") return "بشوفلك اسم الأغنية أو المصدر إذا معلومات الميديا متاحة.";
+  if (intent === "media.source") return "تمام، طلبك تحويل مصدر الصوت إلى " + entities.source + ". التنفيذ بيتأكد من المصادر المتاحة.";
+  if (intent === "media.radio_station") return entities.stationName
+    ? "طلبت إذاعة " + entities.stationName + ". بتأكد إذا المحطة متاحة قبل التبديل."
+    : "أي إذاعة بتحب تسمع؟";
   if (intent.startsWith("media.")) return "تمام، فهمت طلبك للموسيقى والصوت.";
   if (intent.startsWith("roof.")) return "فهمت طلبك للسقف الزجاجي. لازم نتأكد من حالة السيارة ودعم الوظيفة أولاً.";
   if (intent.startsWith("display.")) return "تمام، طلب تعديل إضاءة الشاشة. التنفيذ مرتبط بإعدادات الشاشة المتاحة.";
