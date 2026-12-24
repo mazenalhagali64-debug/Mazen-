@@ -69,3 +69,19 @@ test("rejects overlapping audio requests", async () => {
   release();
   assert.equal((await first).ok, true);
 });
+
+
+test("awaits asynchronous conversation managers before synthesis", async () => {
+  const spoken = [];
+  const conversationManager = {
+    async handle(text) {
+      await new Promise(resolve => setImmediate(resolve));
+      return { text: `رد محلي على: ${text}` };
+    }
+  };
+  const { pipeline } = setup({ conversationManager, async playAudio(audio) { spoken.push(audio.text); } });
+  const result = await pipeline.processAudio(new Uint8Array([1]));
+  assert.equal(result.ok, true);
+  assert.equal(result.response.text, "رد محلي على: مرحبا");
+  assert.deepEqual(spoken, ["رد محلي على: مرحبا"]);
+});
