@@ -73,9 +73,14 @@ const downloadedFiles = await walk(runtimeModelsRoot);
 let downloadedBytes = 0;
 for (const file of downloadedFiles) downloadedBytes += (await stat(file)).size;
 
-const total = apkExpandedBytes + Math.max(plannedBytes, downloadedBytes);
+const safetyReserveBytes = budget.safety_reserve_bytes ?? 0;
+if (!Number.isSafeInteger(safetyReserveBytes) || safetyReserveBytes < 0) {
+  throw new Error("SIZE AUDIT FAILED: safety_reserve_bytes must be a non-negative integer");
+}
+const total = apkExpandedBytes + Math.max(plannedBytes, downloadedBytes) + safetyReserveBytes;
 console.log("APK expanded: " + apkExpandedBytes + " bytes");
-console.log("Model reservation: " + plannedBytes + " bytes; downloaded model files: " + downloadedBytes + " bytes");
+console.log("Model reservation: " + plannedBytes + " bytes; downloaded model/runtime/front-end files: " + downloadedBytes + " bytes");
+console.log("Safety reserve: " + safetyReserveBytes + " bytes");
 console.log("Measured/planned footprint (expanded APK + model assets): " + total + " / " + limitBytes + " bytes (" + (total / 1024 / 1024).toFixed(2) + " / 1024 MiB)");
 
 if (total > limitBytes) {
