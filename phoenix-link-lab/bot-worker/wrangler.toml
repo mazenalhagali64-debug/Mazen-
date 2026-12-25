@@ -1,0 +1,7 @@
+name = "phoenix-school-telegram"
+main = "src/index.js"
+compatibility_date = "2026-12-25"
+
+[vars]
+# Set this to the exact HTTPS origin hosting the PHOENIX page after deployment.
+ALLOWED_ORIGIN = "https://YOUR-PHOENIX-SITE.example"
