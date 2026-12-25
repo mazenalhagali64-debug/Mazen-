@@ -1,0 +1,12 @@
+{
+  "name": "phoenix-school-device-desk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "School device handover notifications to a private Telegram chat",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
