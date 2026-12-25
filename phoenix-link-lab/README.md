@@ -1,19 +1,26 @@
 # PHOENIX LINK LAB — School Device Portal
 
-A transparent school-owned Android device check-in/check-out portal.
+واجهة عربية تجريبية لإدارة تسليم أجهزة المدرسة واستلامها.
 
-## Scope
-- Device inventory and handover records.
-- Basic browser/device diagnostics displayed locally to the operator.
-- Clear notice describing data collection.
-- No covert camera, microphone, location, background recording, fingerprinting, or student tracking.
-- Camera, microphone, and location capture are not implemented. Any future media feature must be a separate, clearly explained workflow with appropriate guardian/school authorization and an explicit user action.
+## الموجود حالياً
+- تسجيل حركة الجهاز باستخدام رقم الأصل المدرسي فقط.
+- حفظ السجلات محلياً في المتصفح الذي استُخدم لإدخالها.
+- عرض السجلات وتصديرها بصيغة CSV ومسحها محلياً.
+- عرض معلومات متصفح أساسية محلياً عند الضغط على زر الفحص.
+- لا توجد قاعدة بيانات أو مزامنة بين الأجهزة أو إرسال تلقائي إلى تيليجرام.
 
-## Deploy
-This is a static prototype suitable for GitHub Pages or another static HTTPS host.
+## الخصوصية والسلامة
+- لا تجمع الصفحة أسماء الطلاب أو معلوماتهم الشخصية.
+- لا تستخدم الكاميرا أو الميكروفون أو الموقع، ولا يوجد تسجيل خفي أو تتبع.
+- السجلات المحلية ليست قاعدة بيانات مركزية؛ لن تظهر تلقائياً على هاتف آخر.
+- استخدمها كتجربة فقط إلى أن تعتمد المدرسة إجراءات حماية البيانات والاحتفاظ بها.
+
+## المعاينة والنشر عبر GitHub Pages
+- ملف المعاينة الجاهز موجود في `docs/index.html`.
+- افتح إعدادات المستودع ثم **Pages**، واختر **Deploy from a branch**.
+- اختر الفرع `phoenix-link-lab` والمجلد `/docs` ثم احفظ.
+- بعد أن ينتهي GitHub من النشر، سيظهر رابط الموقع في صفحة **Pages** ضمن إعدادات المستودع.
+- لا أستطيع اعتبار الموقع منشوراً قبل ظهور رابط Pages والتحقق من فتحه.
 
 ## Telegram
-Never put a Telegram bot token in client-side code or commit it to GitHub. A future server-side integration must use environment secrets and a clearly defined notification purpose.
-
-## Data protection
-Use school asset IDs rather than student names where possible. Restrict access to authorized staff, define retention periods, and follow applicable child-data protection requirements.
+البوت لم يُربط بعد. لا تضع Bot Token داخل HTML أو JavaScript أو مستودع GitHub. الربط الصحيح يحتاج خدمة خلفية تستخدم سرّاً محفوظاً في إعدادات الاستضافة، وتقتصر الإشعارات على أحداث تشغيلية واضحة مثل تسليم/استلام الجهاز، دون وسائط أو بيانات شخصية للطلاب.
