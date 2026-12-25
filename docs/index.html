@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101b2d">
+<title>PHOENIX — سجل أجهزة المدرسة</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#142238;--line:#2b405e;--text:#eef4ff;--muted:#a9bad3;--accent:#65b8ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#0b1220,#12243b);font:16px system-ui;color:var(--text);min-height:100vh}
+main{max-width:980px;margin:auto;padding:28px 16px}.top{display:flex;align-items:center;gap:14px}.mark{width:48px;height:48px;border-radius:14px;background:#1d4770;display:grid;place-items:center;font-weight:800;font-size:24px}
+h1{font-size:clamp(23px,5vw,34px);margin:0}.sub{color:var(--muted);margin:6px 0 22px}
+.notice,.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}.notice{border-right:4px solid var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+label{display:block;color:var(--muted);font-size:14px;margin:12px 0 6px}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b1628;color:var(--text);font:inherit}
+button{border:0;border-radius:10px;padding:11px 15px;background:#2378bb;color:white;font:inherit;font-weight:700;cursor:pointer;margin:8px 4px 0 0}
+button.secondary{background:#30445f}button.danger{background:#773b48}
+.result{white-space:pre-wrap;color:#d4e5fb;overflow-wrap:anywhere}small,footer{color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:right;padding:10px;border-bottom:1px solid var(--line);font-size:14px}
+.table-wrap{overflow-x:auto}.empty{color:var(--muted);padding:12px 0}footer{font-size:13px;margin-top:22px;line-height:1.8}
+</style></head>
+<body><main>
+<header class="top"><div class="mark">P</div><div><h1>PHOENIX — سجل أجهزة المدرسة</h1><div class="sub">تسليم الأجهزة واستلامها وفحص معلومات المتصفح الأساسية</div></div></header>
+<section class="notice"><strong>تنبيه الخصوصية</strong><p>هذه نسخة تجريبية. تحفظ سجلات التسليم والاستلام على هذا المتصفح فقط، ولا ترسلها إلى الإنترنت أو تيليجرام. استخدم رقم الجهاز المدرسي فقط، ولا تدخل أسماء الطلاب أو معلوماتهم الشخصية. لا تستخدم الصفحة الكاميرا أو الميكروفون أو الموقع.</p></section>
+<div class="grid">
+<section class="card"><h2>تسجيل حركة جهاز</h2>
+<label for="asset">رقم الجهاز المدرسي</label><input id="asset" maxlength="60" autocomplete="off" placeholder="مثال: SCH-TAB-014">
+<label for="action">نوع الحركة</label><select id="action"><option value="تسليم">تسليم الجهاز</option><option value="استلام">استلام الجهاز</option></select>
+<button id="record">حفظ السجل على هذا الجهاز</button><p id="status" class="result" aria-live="polite"></p></section>
+<section class="card"><h2>فحص المتصفح</h2><p><small>يعرض معلومات عامة محلياً فقط ولا يرسلها.</small></p><button class="secondary" id="diagnose">عرض معلومات المتصفح</button><p id="diagnostics" class="result" aria-live="polite"></p></section>
+</div>
+<section class="card"><h2>السجلات المحفوظة محلياً</h2><div class="table-wrap"><table><thead><tr><th>رقم الجهاز</th><th>الحركة</th><th>التاريخ والوقت</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty" class="empty">لا توجد سجلات محفوظة على هذا المتصفح.</p>
+<button id="export" class="secondary">تصدير CSV</button><button id="clear" class="danger">مسح السجلات من هذا المتصفح</button><p id="storageStatus" class="result" aria-live="polite"></p></section>
+<footer>PHOENIX LINK LAB • نسخة تجريبية • لا تستخدمها كسجل رسمي قبل اعتماد سياسة المدرسة وحماية البيانات.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='phoenix-school-device-records-v1';
+function read(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return []}}
+function render(){const rows=read();$('records').innerHTML='';$('empty').hidden=rows.length>0;for(const r of rows){const tr=document.createElement('tr');for(const v of [r.asset,r.action,new Date(r.time).toLocaleString()]){const td=document.createElement('td');td.textContent=v;tr.appendChild(td)}$('records').appendChild(tr)}}
+$('record').addEventListener('click',()=>{const asset=$('asset').value.trim();if(!asset){$('status').textContent='اكتب رقم الجهاز أولاً.';return}const rows=read();rows.unshift({asset,action:$('action').value,time:new Date().toISOString()});try{localStorage.setItem(KEY,JSON.stringify(rows));$('status').textContent='تم حفظ السجل على هذا المتصفح.';$('asset').value='';render()}catch{$('status').textContent='تعذر الحفظ. قد تكون مساحة التخزين ممتلئة أو معطلة.'}});
+$('diagnose').addEventListener('click',()=>{const info={المتصفح:navigator.userAgent,اللغة:navigator.language,المنصة:navigator.platform||'غير متاحة',الشاشة:screen.width+' × '+screen.height,المنطقة_الزمنية:Intl.DateTimeFormat().resolvedOptions().timeZone};$('diagnostics').textContent=JSON.stringify(info,null,2)});
+$('export').addEventListener('click',()=>{const rows=read();if(!rows.length){$('storageStatus').textContent='لا توجد سجلات لتصديرها.';return}const q=v=>'"'+String(v).replaceAll('"','""')+'"';const csv='\uFEFFرقم الجهاز,الحركة,التاريخ\n'+rows.map(r=>[r.asset,r.action,r.time].map(q).join(',')).join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='phoenix-device-records.csv';a.click();URL.revokeObjectURL(url);$('storageStatus').textContent='تم تجهيز ملف CSV للتنزيل.'});
+$('clear').addEventListener('click',()=>{if(confirm('هل تريد مسح كل السجلات المحفوظة على هذا المتصفح؟')){localStorage.removeItem(KEY);render();$('storageStatus').textContent='تم مسح السجلات المحلية.'}});
+render();
+</script></body></html>
