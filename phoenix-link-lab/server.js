@@ -15,7 +15,7 @@ function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 function authorized(req) {
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!ADMIN_KEY || !supplied) return false;
   const a = Buffer.from(supplied);
   const b = Buffer.from(ADMIN_KEY);
@@ -68,7 +68,7 @@ http.createServer(async (req, res) => {
     if (action !== "issued" && action !== "returned") return json(res, 400, { error: "Invalid handover action" });
     const label = action === "issued" ? "Device issued" : "Device returned";
     const timestamp = new Date().toISOString();
-    await sendTelegram("PHOENIX School Device Desk\\n" + label + "\\nAsset ID: " + assetId + "\\nTime: " + timestamp);
+    await sendTelegram("PHOENIX School Device Desk\n" + label + "\nAsset ID: " + assetId + "\nTime: " + timestamp);
     recentRequests.push(now);
     return json(res, 200, { ok: true, message: label + " — " + assetId });
   } catch (error) {
